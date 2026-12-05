@@ -1,0 +1,21 @@
+# Secrets
+.env
+
+# Generated register (reseeds itself from data/seed_*.csv on first run)
+data/risk_register.db
+data/*.db-journal
+data/*.db-wal
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Local models cache (faster-whisper)
+.cache/
+
+# macOS
+.DS_Store

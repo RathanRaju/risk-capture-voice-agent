@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Risk Capture Agent</title>
+<style>
+  :root {
+    --bg: #f3f5f7; --panel: #ffffff; --ink: #18212b; --muted: #5d6b79; --line: #dfe5eb;
+    --accent: #1f5f8b; --accent-ink: #ffffff; --accent-soft: #e6eff6;
+    --caller: #eef1f4; --agent: #e6eff6;
+    --red: #c62828; --amber: #b7791f; --green: #2e7d32; --red-soft: #fdecea; --amber-soft: #fdf3e1; --green-soft: #e8f4ea;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1419; --panel: #171e26; --ink: #e8edf2; --muted: #93a1af; --line: #2a3440;
+      --accent: #5aa3d6; --accent-ink: #0b1218; --accent-soft: #1c2a37; --caller: #1f2731; --agent: #1c2a37;
+      --red: #ef6b63; --amber: #e2a94a; --green: #6cc070; --red-soft: #3a1f1f; --amber-soft: #3a2f1a; --green-soft: #1d3320; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+  header { padding: 18px 24px; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 12px; align-items: baseline; justify-content: space-between; background: var(--panel); }
+  header h1 { margin: 0; font-size: 20px; letter-spacing: -0.01em; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  .badges { display: flex; gap: 6px; flex-wrap: wrap; }
+  .badge { font-size: 12px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--muted); }
+  .badge b { color: var(--ink); font-weight: 600; }
+  .warn { margin: 12px 24px 0; padding: 10px 14px; border-radius: 10px; background: var(--red-soft); color: var(--red); font-size: 14px; display: none; }
+
+  .steps { display: flex; gap: 6px; padding: 14px 24px 0; flex-wrap: wrap; }
+  .step { flex: 1 1 120px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); font-size: 12.5px; color: var(--muted); transition: all .2s; }
+  .step b { display: block; color: var(--ink); font-size: 13px; }
+  .step.active { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
+
+  main { display: grid; grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.25fr); gap: 18px; padding: 16px 24px 32px; align-items: start; }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; } }
+  .col { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; min-width: 0; }
+  .card h2 { margin: 0 0 12px; font-size: 15px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .sticky { position: sticky; top: 12px; }
+  @media (max-width: 1000px) { .sticky { position: static; } }
+
+  .controls { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  button, select { font: inherit; cursor: pointer; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 7px 12px; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .mic { width: 76px; height: 76px; border-radius: 50%; font-size: 13px; font-weight: 600; background: var(--accent); color: var(--accent-ink); border: none; }
+  .mic.rec { background: var(--red); color: #fff; animation: pulse 1.2s infinite; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(198,40,40,.45);} 70% { box-shadow: 0 0 0 16px rgba(198,40,40,0);} 100% { box-shadow: 0 0 0 0 rgba(198,40,40,0);} }
+  .status { color: var(--muted); font-size: 13.5px; min-height: 20px; flex: 1; min-width: 180px; }
+
+  .log { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; max-height: 48vh; overflow-y: auto; padding-right: 4px; }
+  .msg { max-width: 90%; padding: 9px 12px; border-radius: 12px; }
+  .msg.caller { align-self: flex-end; background: var(--caller); border-bottom-right-radius: 4px; }
+  .msg.agent { align-self: flex-start; background: var(--agent); border-bottom-left-radius: 4px; }
+  .msg .who { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 2px; }
+  .timing { margin-top: 6px; font-size: 11.5px; color: var(--muted); font-family: var(--mono); }
+  details.tools { margin-top: 6px; font-size: 12.5px; }
+  details.tools summary { cursor: pointer; color: var(--accent); }
+  details pre { white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: 11.5px; background: var(--bg); padding: 8px; border-radius: 8px; margin: 6px 0 0; max-height: 260px; overflow: auto; }
+  .typebox { display: flex; gap: 8px; margin-top: 14px; }
+  .typebox input { flex: 1; font: inherit; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); min-width: 0; }
+  .hint { color: var(--muted); font-size: 12.5px; margin-top: 10px; }
+  kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+
+  .kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+  @media (max-width: 700px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+  .kpi .v { font-size: 22px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .kpi .l { font-size: 11.5px; color: var(--muted); line-height: 1.3; }
+
+  .chip { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
+  .Red { background: var(--red-soft); color: var(--red); } .Amber { background: var(--amber-soft); color: var(--amber); } .Green { background: var(--green-soft); color: var(--green); }
+  .Good { background: var(--green-soft); color: var(--green); } .Fair { background: var(--amber-soft); color: var(--amber); } .Poor { background: var(--red-soft); color: var(--red); }
+  .None { background: var(--bg); color: var(--muted); }
+
+  #draftCard { display: none; border-color: var(--accent); }
+  .summary { font-size: 15px; margin: 0 0 10px; }
+  .bar { height: 8px; background: var(--bg); border-radius: 999px; overflow: hidden; margin: 6px 0 12px; }
+  .bar > div { height: 100%; background: var(--accent); transition: width .4s; }
+  .checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 4px 14px; font-size: 13px; }
+  .checks .ok { color: var(--green); } .checks .no { color: var(--red); }
+  .tips { margin: 10px 0 0; padding-left: 18px; font-size: 13px; color: var(--muted); }
+
+  .filters { display: flex; gap: 8px; align-items: center; font-weight: 400; font-size: 13px; flex-wrap: wrap; }
+  .tablewrap { overflow: auto; max-height: 72vh; }
+  .tablewrap thead th { position: sticky; top: 0; background: var(--panel); z-index: 1; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; white-space: nowrap; }
+  td.id { font-family: var(--mono); white-space: nowrap; }
+  tr.row { cursor: pointer; } tr.row:hover td { background: var(--bg); }
+  tr.new td { background: var(--accent-soft); }
+  tr.detail td { background: var(--bg); font-size: 13px; }
+  .detail p { margin: 0 0 6px; } .detail ul { margin: 4px 0 8px; padding-left: 18px; }
+  .overdue { color: var(--red); font-weight: 600; }
+  .muted { color: var(--muted); }
+  .empty { color: var(--muted); font-size: 13px; padding: 10px 0; }
+  .exports { font-size: 13px; color: var(--muted); margin-top: 10px; }
+  .exports a { color: var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1 id="title">Risk Capture Voice Agent</h1>
+    <div class="sub">Talk through a risk and watch it land on the register, quality-scored. All project data is synthetic.</div>
+  </div>
+  <div class="badges" id="badges"></div>
+</header>
+<div class="warn" id="warn"></div>
+
+<div class="steps">
+  <div class="step" data-step="1"><b>1 · Engineer speaks</b>Mic recording</div>
+  <div class="step" data-step="2"><b>2 · Speech to text</b><span id="s2">STT</span></div>
+  <div class="step" data-step="3"><b>3 · LLM understands</b><span id="s3">LLM</span></div>
+  <div class="step" data-step="4"><b>4 · Calls a tool</b>Search · quality check · register</div>
+  <div class="step" data-step="5"><b>5 · Text to speech</b><span id="s5">TTS</span></div>
+</div>
+
+<main>
+  <div class="col">
+    <section class="card sticky">
+      <h2>Call <button id="callBtn" class="primary">Start call</button></h2>
+      <div class="controls">
+        <button id="mic" class="mic" disabled>Tap to talk</button>
+        <div class="status" id="status">Press “Start call”. The agent will greet you, then tap the mic to speak.</div>
+      </div>
+      <div class="log" id="log"></div>
+      <form class="typebox" id="typeForm">
+        <input id="typeInput" placeholder="…or type what you'd say (skips speech-to-text)" autocomplete="off" disabled>
+        <button id="typeBtn" disabled>Send</button>
+      </form>
+      <div class="hint">Press <kbd>Space</kbd> to start and stop recording. Try: “Hi, it's Liam on electrification. I'm worried we'll hit buried cables when we pile the OLE foundations at Bridge NB22 next month.”</div>
+    </section>
+  </div>
+
+  <div class="col">
+    <div class="kpis" id="kpis"></div>
+
+    <section class="card" id="draftCard">
+      <h2><span>Live risk draft</span><span id="draftChips"></span></h2>
+      <p class="summary" id="draftSummary"></p>
+      <div class="muted" style="font-size:13px">Quality <b id="draftScore"></b>/100</div>
+      <div class="bar"><div id="draftBar" style="width:0"></div></div>
+      <div class="checks" id="draftChecks"></div>
+      <ul class="tips" id="draftTips"></ul>
+    </section>
+
+    <section class="card">
+      <h2>Risk register
+        <span class="filters">
+          <select id="pkgFilter"><option value="">All packages</option></select>
+          <label><input type="checkbox" id="voiceOnly"> Captured by voice</label>
+        </span>
+      </h2>
+      <div class="tablewrap" id="register"><div class="empty">Loading…</div></div>
+      <div class="exports">Power BI exports: <a href="/api/export/risks.csv">risks.csv</a> · <a href="/api/export/mitigations.csv">mitigations.csv</a> · <a href="/api/export/history.csv">history.csv</a></div>
+    </section>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let sessionId = null, recorder = null, chunks = [], stream = null, busy = false, player = null;
+let ttsMode = "openai", seen = new Set(), firstLoad = true, openRow = null;
+
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const gbp = (n) => n >= 1e6 ? "£" + (n / 1e6).toFixed(1) + "m" : "£" + Math.round(n / 1000) + "k";
+function setSteps(list) { document.querySelectorAll(".step").forEach(el => el.classList.toggle("active", list.includes(Number(el.dataset.step)))); }
+function status(t) { $("status").textContent = t; }
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, opts);
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.detail || res.statusText);
+  return body;
+}
+
+async function loadHealth() {
+  try {
+    const h = await api("/api/health");
+    $("title").textContent = h.project + " · Risk Capture Agent";
+    ttsMode = h.providers.tts;
+    $("badges").innerHTML = ["stt", "llm", "tts"].map(k =>
+      `<span class="badge">${k.toUpperCase()} <b>${esc(h.providers[k])}</b> ${esc(h.models[k] || "")}</span>`).join("");
+    $("s2").textContent = `${h.providers.stt} ${h.models.stt || ""}`;
+    $("s3").textContent = `${h.providers.llm} ${h.models.llm || ""}`;
+    $("s5").textContent = `${h.providers.tts} ${h.models.tts || ""}`;
+    $("pkgFilter").innerHTML += Object.entries(h.packages).map(([c, n]) => `<option value="${c}">${esc(n)}</option>`).join("");
+    if (h.problems.length) { $("warn").style.display = "block"; $("warn").textContent = "Setup: " + h.problems.join(" "); }
+  } catch (e) { $("warn").style.display = "block"; $("warn").textContent = "Server not reachable: " + e.message; }
+}
+
+// ---- conversation -----------------------------------------------------------
+function addMsg(role, text, extra = {}) {
+  const div = document.createElement("div");
+  div.className = "msg " + role;
+  let html = `<div class="who">${role === "caller" ? "Caller" : "Agent"}</div>${esc(text)}`;
+  const t = extra.timings;
+  if (t && Object.keys(t).length) {
+    const parts = [];
+    if (t.stt_ms != null) parts.push(`STT ${t.stt_ms}ms`);
+    if (t.llm_ms != null) parts.push(`LLM ${t.llm_ms}ms`);
+    if (extra.tool_calls?.length) parts.push(`tools ${t.tool_ms ?? 0}ms ×${extra.tool_calls.length}`);
+    if (t.tts_ms != null) parts.push(`TTS ${t.tts_ms}ms`);
+    if (t.total_ms != null) parts.push(`total ${t.total_ms}ms`);
+    html += `<div class="timing">${parts.join(" → ")}</div>`;
+    if (t.llm_error) html += `<div class="timing" style="color:var(--red)">LLM error: ${esc(t.llm_error)}</div>`;
+  }
+  if (extra.tool_calls?.length) {
+    const body = extra.tool_calls.map(c => `${c.name}(${JSON.stringify(c.input)})\n→ ${JSON.stringify(c.output, null, 1)}`).join("\n\n");
+    html += `<details class="tools"><summary>${extra.tool_calls.map(c => c.name).join(", ")}</summary><pre>${esc(body)}</pre></details>`;
+  }
+  div.innerHTML = html;
+  $("log").appendChild(div);
+  $("log").scrollTop = $("log").scrollHeight;
+}
+
+function speak(result) {
+  return new Promise((resolve) => {
+    if (player) { player.pause(); player = null; }
+    window.speechSynthesis?.cancel();
+    setSteps([5]);
+    const done = () => { setSteps([]); resolve(); };
+    if (result.audio_b64) {
+      player = new Audio(`data:${result.audio_mime};base64,${result.audio_b64}`);
+      player.onended = player.onerror = done;
+      player.play().catch(done);
+    } else if (window.speechSynthesis) {
+      const u = new SpeechSynthesisUtterance(result.reply);
+      const voices = speechSynthesis.getVoices();
+      u.voice = voices.find(v => v.lang === "en-GB") || voices.find(v => v.lang.startsWith("en")) || null;
+      u.onend = u.onerror = done;
+      speechSynthesis.speak(u);
+    } else done();
+  });
+}
+
+function setCallUI(active) {
+  $("mic").disabled = !active; $("typeInput").disabled = !active; $("typeBtn").disabled = !active;
+  $("callBtn").textContent = active ? "End call" : "Start call";
+  $("callBtn").classList.toggle("primary", !active);
+}
+
+async function startCall() {
+  $("log").innerHTML = ""; $("draftCard").style.display = "none";
+  status("Connecting…");
+  try {
+    const r = await api("/api/session", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({ speak: true }) });
+    sessionId = r.session_id; setCallUI(true);
+    addMsg("agent", r.reply, r);
+    status("Agent is speaking…");
+    await speak(r);
+    status("Your turn: tap the mic (or press Space) and speak.");
+  } catch (e) { status("Could not start: " + e.message); }
+}
+
+function endCall() {
+  sessionId = null; setCallUI(false); setSteps([]);
+  if (recorder && recorder.state === "recording") recorder.stop();
+  if (player) player.pause();
+  window.speechSynthesis?.cancel();
+  status("Call ended. Press “Start call” to begin again.");
+}
+
+function pickMime() {
+  const types = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
+  return types.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || "";
+}
+const extFor = (m) => m.includes("mp4") ? "mp4" : m.includes("ogg") ? "ogg" : "webm";
+
+async function toggleRecording() {
+  if (!sessionId || busy) return;
+  if (recorder && recorder.state === "recording") { recorder.stop(); return; }
+  if (player) player.pause();
+  window.speechSynthesis?.cancel();
+  try { stream = stream || await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+  catch (e) { status("Microphone blocked: " + e.message); return; }
+  const mime = pickMime();
+  recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+  chunks = [];
+  recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  recorder.onstop = () => sendAudio(new Blob(chunks, { type: recorder.mimeType || mime || "audio/webm" }));
+  recorder.start();
+  $("mic").classList.add("rec"); $("mic").textContent = "Tap to send";
+  setSteps([1]); status("Listening… tap again when you've finished.");
+}
+
+async function handleResult(r) {
+  addMsg("agent", r.reply, r);
+  updateDraft(r.tool_calls || []);
+  refresh();
+  status("Agent is speaking…");
+  await speak(r);
+  status("Your turn: tap the mic (or press Space) and speak.");
+}
+
+async function sendAudio(blob) {
+  $("mic").classList.remove("rec"); $("mic").textContent = "Tap to talk";
+  if (!sessionId) return;
+  busy = true; $("mic").disabled = true;
+  setSteps([2, 3, 4]); status("Transcribing and thinking…");
+  const form = new FormData();
+  form.append("session_id", sessionId);
+  form.append("audio", blob, "speech." + extFor(blob.type));
+  try {
+    const r = await api("/api/voice", { method: "POST", body: form });
+    if (r.transcript) addMsg("caller", r.transcript);
+    await handleResult(r);
+  } catch (e) { status("Error: " + e.message); setSteps([]); }
+  busy = false; if (sessionId) $("mic").disabled = false;
+}
+
+async function sendText(text) {
+  if (!sessionId || busy || !text.trim()) return;
+  busy = true; addMsg("caller", text); setSteps([3, 4]); status("Thinking…");
+  try {
+    const r = await api("/api/chat", { method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ session_id: sessionId, text, speak: ttsMode !== "browser" }) });
+    await handleResult(r);
+  } catch (e) { status("Error: " + e.message); setSteps([]); }
+  busy = false;
+}
+
+// ---- live draft --------------------------------------------------------------
+function updateDraft(calls) {
+  const last = [...calls].reverse().find(c => ["check_risk_quality", "create_risk", "update_risk"].includes(c.name) && c.output?.ok);
+  if (!last) return;
+  const o = last.output, r = o.risk || {};
+  const checks = o.checks;  // only check_risk_quality returns the full rubric
+  const score = o.quality_score ?? r.quality_score, grade = o.quality_grade ?? r.quality_grade;
+  const rating = o.rating ?? r.rating, rscore = o.risk_score ?? r.risk_score;
+  $("draftCard").style.display = "block";
+  $("draftSummary").textContent = o.summary || r.summary || "";
+  $("draftScore").textContent = score;
+  $("draftBar").style.width = score + "%";
+  $("draftChips").innerHTML =
+    (r.risk_id ? `<span class="chip None">${esc(r.risk_id)} saved</span> ` : `<span class="chip None">not saved yet</span> `) +
+    (rating ? `<span class="chip ${rating}">${rating} · ${rscore}</span> ` : `<span class="chip None">not scored</span> `) +
+    `<span class="chip ${grade}">${grade}</span>`;
+  $("draftChecks").innerHTML = checks
+    ? checks.map(c => `<div class="${c.passed ? "ok" : "no"}">${c.passed ? "✓" : "✗"} ${esc(c.label)} <span class="muted">${c.points}/${c.max}</span></div>`).join("")
+    : "";
+  const tips = [...(o.warnings || []), ...(o.missing || o.still_missing || [])];
+  $("draftTips").innerHTML = tips.slice(0, 4).map(t => `<li>${esc(t)}</li>`).join("");
+}
+
+// ---- register + KPIs --------------------------------------------------------------
+async function loadKpis() {
+  try {
+    const k = await api("/api/kpis");
+    const tiles = [
+      [k.open_risks, "Open risks"], [k.red_risks, "Red risks"], [k.avg_quality, "Avg quality /100"],
+      [k.pct_good_quality + "%", "Good quality"], [k.overdue_actions, "Overdue actions"], [gbp(k.expected_cost_gbp), "Expected cost exposure"],
+    ];
+    $("kpis").innerHTML = tiles.map(([v, l]) => `<div class="kpi"><div class="v">${esc(v)}</div><div class="l">${esc(l)}</div></div>`).join("");
+  } catch (e) { /* ignore */ }
+}
+
+function detailHtml(r) {
+  const mits = (r.mitigations || []).map(m =>
+    `<li>${esc(m.action)} <span class="muted">· ${esc(m.owner || "no owner")} · due ${esc(m.due_date || "no date")} · ${esc(m.status)}</span>${m.overdue ? ' <span class="overdue">overdue</span>' : ""}</li>`).join("");
+  const missing = (r.quality_missing || []).map(t => `<li>${esc(t)}</li>`).join("");
+  const hist = (r.history || []).slice(0, 4).map(h =>
+    `<li>${esc(h.changed_at.slice(0, 16).replace("T", " "))} · ${esc(h.changed_by || "system")} · ${esc(h.field)}${h.new_value ? ": " + esc(h.old_value ?? "") + " → " + esc(h.new_value) : ""}${h.note ? " (" + esc(h.note) + ")" : ""}</li>`).join("");
+  return `<td colspan="7" class="detail">
+    <p>${esc(r.summary || r.title)}</p>
+    <p class="muted">${esc(r.package_name)} · ${esc(r.category || "no category")} · raised by ${esc(r.raised_by || "unknown")} on ${esc(r.raised_date)} · proximity ${esc(r.proximity_date || "not set")}${r.early_warning_candidate ? ' · <b>early warning flag</b>' : ""}</p>
+    <b>Mitigations</b><ul>${mits || '<li class="muted">None</li>'}</ul>
+    ${missing ? `<b>To improve quality</b><ul>${missing}</ul>` : ""}
+    ${hist ? `<b>Recent changes</b><ul>${hist}</ul>` : ""}
+  </td>`;
+}
+
+let rowsCache = [];
+async function loadRegister() {
+  const q = new URLSearchParams();
+  if ($("pkgFilter").value) q.set("package", $("pkgFilter").value);
+  if ($("voiceOnly").checked) q.set("source", "voice");
+  try {
+    rowsCache = await api("/api/risks?" + q.toString());
+    if (!rowsCache.length) { $("register").innerHTML = `<div class="empty">No open risks match.</div>`; return; }
+    $("register").innerHTML = `<table><thead><tr><th>ID</th><th>Title</th><th>Pkg</th><th>Owner</th><th>Rating</th><th>Quality</th><th>Raised</th></tr></thead><tbody>` +
+      rowsCache.map(r => {
+        const isNew = !firstLoad && !seen.has(r.risk_id);
+        return `<tr class="row ${isNew ? "new" : ""}" data-id="${r.risk_id}"><td class="id">${esc(r.risk_id)}</td><td>${esc(r.title)}${r.source === "voice" ? ' <span class="chip None">voice</span>' : ""}</td><td>${esc(r.package)}</td><td>${esc(r.owner || "—")}</td>` +
+          `<td>${r.rating ? `<span class="chip ${r.rating}">${r.rating} ${r.risk_score}</span>` : '<span class="chip None">unscored</span>'}</td>` +
+          `<td><span class="chip ${r.quality_grade}">${r.quality_score}</span></td><td class="muted">${esc(r.raised_date)}</td></tr>` +
+          (openRow === r.risk_id ? `<tr class="detail">${detailHtml(r)}</tr>` : "");
+      }).join("") + `</tbody></table>`;
+    rowsCache.forEach(r => seen.add(r.risk_id));
+    firstLoad = false;
+    document.querySelectorAll("tr.row").forEach(tr => tr.onclick = () => { openRow = openRow === tr.dataset.id ? null : tr.dataset.id; loadRegister(); });
+  } catch (e) { $("register").innerHTML = `<div class="empty">Could not load the register: ${esc(e.message)}</div>`; }
+}
+function refresh() { loadKpis(); loadRegister(); }
+
+$("callBtn").onclick = () => (sessionId ? endCall() : startCall());
+$("mic").onclick = toggleRecording;
+$("typeForm").onsubmit = (e) => { e.preventDefault(); const t = $("typeInput").value; $("typeInput").value = ""; sendText(t); };
+$("pkgFilter").onchange = loadRegister;
+$("voiceOnly").onchange = loadRegister;
+document.addEventListener("keydown", (e) => {
+  const tag = document.activeElement?.tagName;
+  if (e.code === "Space" && !e.repeat && !["INPUT", "BUTTON", "SELECT"].includes(tag) && sessionId) { e.preventDefault(); toggleRecording(); }
+});
+window.speechSynthesis?.getVoices();
+loadHealth(); refresh();
+</script>
+</body>
+</html>

@@ -1,0 +1,3 @@
+# Optional: free, offline speech-to-text (STT_PROVIDER=local).
+# The Whisper model downloads on first use (base.en is about 150 MB).
+faster-whisper>=1.0

@@ -1,0 +1,56 @@
+action_id,risk_id,action,owner,due_date,status,completed_date,created_date
+A-0001,R-0001,Permit to dig on every excavation,Jack Robinson,2026-05-08,Open,,2026-02-15
+A-0002,R-0001,Scan and hand dig within 500mm of services,Jack Robinson,2026-05-13,Open,,2026-02-15
+A-0003,R-0002,Send resident letters before noisy shifts,Emma Clarke,2026-05-28,Open,,2026-02-24
+A-0004,R-0003,Use site-specific wind forecasting,Sarah Khan,2026-07-07,Open,,2026-02-27
+A-0005,R-0003,Plan a backup lift shift in the next possession,Sarah Khan,2026-06-03,Open,,2026-02-27
+A-0006,R-0004,Use site-specific wind forecasting,Sarah Khan,2026-05-21,Open,,2026-03-14
+A-0007,R-0004,Plan a backup lift shift in the next possession,Sarah Khan,2026-07-23,Complete,2026-07-17,2026-03-14
+A-0008,R-0005,Use quieter plant and acoustic screens,,,Open,,2026-03-16
+A-0009,R-0006,Commission additional boreholes before piling starts,,,Open,,2026-03-21
+A-0010,R-0007,Agree a go or no-go point in the possession plan,Priya Nair,2026-06-12,Complete,2026-06-04,2026-03-21
+A-0011,R-0007,Hold standby plant on site,Priya Nair,2026-05-04,Complete,2026-04-29,2026-03-21
+A-0012,R-0008,Apply for the closure now,Chris Doyle,2026-06-04,Open,,2026-03-22
+A-0013,R-0008,Agree a diversion route with the council,Chris Doyle,2026-04-25,Open,,2026-03-22
+A-0014,R-0009,Agree a go or no-go point in the possession plan,Priya Nair,2026-06-22,Complete,2026-06-12,2026-03-29
+A-0015,R-0010,Run ground penetrating radar surveys before piling,Liam Walsh,2026-04-22,Open,,2026-04-03
+A-0016,R-0010,Trial holes at each foundation,Grace Okafor,2026-06-12,Complete,2026-06-09,2026-04-03
+A-0017,R-0011,Keep a pre-qualified alternative supplier,Rachel Green,2026-05-30,Complete,2026-05-21,2026-04-25
+A-0018,R-0011,Run quarterly financial health checks on key subcontractors,Samir Patel,2026-09-11,Open,,2026-04-25
+A-0019,R-0012,Use site-specific wind forecasting,Sarah Khan,2026-09-13,Complete,2026-09-04,2026-04-26
+A-0020,R-0012,Plan a backup lift shift in the next possession,Sarah Khan,2026-09-15,Complete,2026-09-14,2026-04-26
+A-0021,R-0014,Weekly temporary works tracker review,Sarah Khan,2026-06-28,Open,,2026-05-04
+A-0022,R-0014,Book category 3 checker capacity now,Sarah Khan,2026-07-25,Complete,2026-07-21,2026-05-04
+A-0023,R-0015,Agree a joint isolation plan with the track team,Liam Walsh,2026-06-26,Open,,2026-05-08
+A-0024,R-0016,Weekly comment close-out sessions with the checker,Megan Price,2026-07-18,Complete,2026-07-18,2026-05-10
+A-0025,R-0018,Book the diversion now and confirm the date in writing,Jack Robinson,2026-09-25,Open,,2026-05-18
+A-0026,R-0020,Permit to dig on every excavation,Jack Robinson,2026-07-04,Complete,2026-06-27,2026-05-22
+A-0027,R-0020,Scan and hand dig within 500mm of services,Jack Robinson,2026-06-24,Complete,2026-06-21,2026-05-22
+A-0028,R-0021,Permit to dig on every excavation,Jack Robinson,2026-07-08,Open,,2026-06-03
+A-0029,R-0022,Agree an alternative pile design with the designer in advance,Tom Reid,2026-06-24,Complete,2026-06-17,2026-06-05
+A-0030,R-0022,Commission additional boreholes before piling starts,Tom Reid,2026-08-28,Complete,2026-08-20,2026-06-05
+A-0031,R-0024,Agree a station works plan with the operator,Emma Clarke,2026-08-04,Complete,2026-08-02,2026-06-13
+A-0032,R-0025,Freeze the station layout design,Hannah Brooks,2026-08-23,Open,,2026-06-16
+A-0033,R-0026,Freeze the lift specification at the next design review,Kwame Mensah,2026-07-14,Open,,2026-06-19
+A-0034,R-0027,Add contingency test shifts to the blockade,,,Open,,2026-06-23
+A-0035,R-0028,Install full height hoarding and staffed gates,Kwame Mensah,2026-10-09,Open,,2026-06-24
+A-0036,R-0028,Agree a station works plan with the operator,Emma Clarke,2026-10-07,Open,,2026-06-24
+A-0037,R-0030,Freeze the lift specification at the next design review,Kwame Mensah,2026-08-07,Open,,2026-07-06
+A-0038,R-0031,Book testers now through two suppliers,Hannah Brooks,2026-08-24,Complete,2026-08-19,2026-07-08
+A-0039,R-0033,Brief the plant interface plan at every pre-shift briefing,Priya Nair,2026-11-07,Complete,2026-10-31,2026-07-13
+A-0040,R-0033,Introduce exclusion zones and a plant marshal for every shift,Daniel Hughes,2026-11-16,Open,,2026-07-13
+A-0041,R-0034,Commission additional boreholes before piling starts,Sarah Khan,2026-10-14,Open,,2026-07-18
+A-0042,R-0034,Agree an alternative pile design with the designer in advance,Sarah Khan,2026-12-04,Open,,2026-07-18
+A-0043,R-0035,Programme deep excavations outside the wettest months,Olivia Turner,2026-10-19,Open,,2026-07-26
+A-0044,R-0035,Have pumps on standby,Olivia Turner,2026-12-17,Open,,2026-07-26
+A-0045,R-0036,Hold a list of reserve possessions,,,Open,,2026-07-29
+A-0046,R-0037,Prepare a licence application in advance,Ben Carter,2026-10-31,Complete,2026-10-21,2026-08-05
+A-0047,R-0037,Commission bat surveys in the right season,Megan Price,2026-09-06,Complete,2026-08-27,2026-08-05
+A-0048,R-0039,Commission additional boreholes before piling starts,Tom Reid,2026-10-14,Complete,2026-10-08,2026-08-23
+A-0049,R-0039,Agree an alternative pile design with the designer in advance,Sarah Khan,2026-12-03,Open,,2026-08-23
+A-0050,R-0040,Send resident letters before noisy shifts,,,Open,,2026-08-24
+A-0051,R-0042,Carry out soil sampling before excavation,Olivia Turner,2027-01-11,Open,,2026-09-14
+A-0052,R-0043,Freeze the lift specification at the next design review,Kwame Mensah,2026-11-10,Open,,2026-09-20
+A-0053,R-0044,Freeze the lift specification at the next design review,Emma Clarke,2026-11-01,Complete,2026-10-31,2026-09-23
+A-0054,R-0045,Prepare a licence application in advance,,,Open,,2026-09-24
+A-0055,R-0046,Secure steel early through the framework supplier,Liam Walsh,2026-12-21,Open,,2026-10-06

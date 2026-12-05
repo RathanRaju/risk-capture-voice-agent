@@ -1,0 +1,83 @@
+{
+  "project_name": "Northbridge Rail Upgrade",
+  "description": "A fictional programme of track, structures, electrification, signalling and station works on a two-track railway. All data is synthetic.",
+  "timezone": "Europe/London",
+
+  "greeting": "Hello, this is the risk capture assistant for the Northbridge Rail Upgrade. I'm an AI assistant, and I'll help you get a risk onto the register properly. Who am I speaking to, and which package are you working on?",
+
+  "packages": [
+    {"code": "CIV", "name": "Civils and Structures"},
+    {"code": "TRK", "name": "Track"},
+    {"code": "OLE", "name": "Electrification"},
+    {"code": "SIG", "name": "Signalling"},
+    {"code": "STN", "name": "Stations"},
+    {"code": "DRN", "name": "Drainage"},
+    {"code": "UTL", "name": "Utilities"},
+    {"code": "ACC", "name": "Access and Possessions"},
+    {"code": "DES", "name": "Design and Consents"},
+    {"code": "COM", "name": "Commercial"}
+  ],
+
+  "categories": [
+    "Design",
+    "Construction",
+    "Access and possessions",
+    "Third party and stakeholders",
+    "Environmental",
+    "Health and safety",
+    "Commercial",
+    "Supply chain",
+    "Utilities",
+    "Weather"
+  ],
+
+  "people": [
+    {"name": "Sarah Khan", "role": "Package Manager", "package": "CIV"},
+    {"name": "Tom Reid", "role": "Site Engineer", "package": "CIV"},
+    {"name": "Priya Nair", "role": "Package Manager", "package": "TRK"},
+    {"name": "Daniel Hughes", "role": "Section Engineer", "package": "TRK"},
+    {"name": "Grace Okafor", "role": "Package Manager", "package": "OLE"},
+    {"name": "Liam Walsh", "role": "Construction Manager", "package": "OLE"},
+    {"name": "Hannah Brooks", "role": "Package Manager", "package": "SIG"},
+    {"name": "Arjun Mehta", "role": "Signalling Design Lead", "package": "SIG"},
+    {"name": "Emma Clarke", "role": "Package Manager", "package": "STN"},
+    {"name": "Kwame Mensah", "role": "Site Manager", "package": "STN"},
+    {"name": "Olivia Turner", "role": "Drainage Engineer", "package": "DRN"},
+    {"name": "Jack Robinson", "role": "Utilities Coordinator", "package": "UTL"},
+    {"name": "Fatima Ali", "role": "Possession Planner", "package": "ACC"},
+    {"name": "Chris Doyle", "role": "Access Manager", "package": "ACC"},
+    {"name": "Megan Price", "role": "Consents Manager", "package": "DES"},
+    {"name": "Ben Carter", "role": "Design Manager", "package": "DES"},
+    {"name": "Rachel Green", "role": "Commercial Manager", "package": "COM"},
+    {"name": "Samir Patel", "role": "Risk Manager", "package": "COM"}
+  ],
+
+  "scales": {
+    "likelihood": {
+      "1": "Very unlikely (under 10%)",
+      "2": "Unlikely (10 to 30%)",
+      "3": "Possible (30 to 50%)",
+      "4": "Likely (50 to 70%)",
+      "5": "Very likely (over 70%)"
+    },
+    "cost_impact": {
+      "1": "Under £10k",
+      "2": "£10k to £50k",
+      "3": "£50k to £250k",
+      "4": "£250k to £1m",
+      "5": "Over £1m"
+    },
+    "time_impact": {
+      "1": "Under 1 week",
+      "2": "1 to 2 weeks",
+      "3": "2 to 4 weeks",
+      "4": "1 to 3 months",
+      "5": "Over 3 months, or a key milestone missed"
+    }
+  },
+
+  "likelihood_midpoints": {"1": 0.05, "2": 0.2, "3": 0.4, "4": 0.6, "5": 0.85},
+  "rating_thresholds": {"red": 15, "amber": 8},
+  "quality_thresholds": {"good": 80, "fair": 60},
+  "early_warning_window_days": 28
+}

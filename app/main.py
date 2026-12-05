@@ -1,0 +1,175 @@
+"""FastAPI app: serves the test console, the voice/chat API, and CSV exports for Power BI.
+
+Run:  uvicorn app.main:app --reload
+Then open http://localhost:8000
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import logging
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse, StreamingResponse
+from pydantic import BaseModel
+
+from .agent import VoiceAgent
+from .config import ROOT, Settings, load_settings
+from .llm import AnthropicLLM, OpenAILLM
+from .project import Project
+from .risk import RiskService
+from .speech import BrowserTTS, LocalWhisperSTT, OpenAISTT, OpenAITTS
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("risk-voice-agent")
+
+STATIC = ROOT / "static"
+SEED_DIR = ROOT / "data"
+MAX_AUDIO_BYTES = 10 * 1024 * 1024
+
+
+def build_agent(settings: Settings) -> VoiceAgent:
+    project = Project.load(settings.project_config)
+    service = RiskService(settings.db_path, project, seed_dir=SEED_DIR)
+
+    if settings.llm_provider == "anthropic":
+        llm = AnthropicLLM(model=settings.anthropic_model, effort=settings.anthropic_effort)
+    elif settings.llm_provider == "openai":
+        llm = OpenAILLM(model=settings.openai_llm_model, reasoning_effort=settings.openai_reasoning_effort)
+    else:
+        raise ValueError(f"Unknown LLM_PROVIDER '{settings.llm_provider}' (use anthropic or openai)")
+
+    # Domain words help speech-to-text with names and jargon
+    people = ", ".join(p["name"] for p in project.people)
+    hint = (f"Construction risk call for the {project.name} railway project. Terms: possession, isolation, OLE, "
+            f"gantry, interlocking, culvert, viaduct, early warning, compensation event, mitigation. People: {people}.")
+    if settings.stt_provider == "openai":
+        stt = OpenAISTT(model=settings.openai_stt_model, hint=hint)
+    elif settings.stt_provider == "local":
+        stt = LocalWhisperSTT(model_size=settings.local_whisper_model)
+    else:
+        raise ValueError(f"Unknown STT_PROVIDER '{settings.stt_provider}' (use openai or local)")
+
+    if settings.tts_provider == "openai":
+        tts = OpenAITTS(model=settings.openai_tts_model, voice=settings.openai_tts_voice,
+                        instructions=settings.openai_tts_instructions)
+    elif settings.tts_provider == "browser":
+        tts = BrowserTTS()
+    else:
+        raise ValueError(f"Unknown TTS_PROVIDER '{settings.tts_provider}' (use openai or browser)")
+
+    return VoiceAgent(service, llm, stt, tts)
+
+
+def _check_keys(settings: Settings) -> list[str]:
+    problems = []
+    if settings.llm_provider == "anthropic" and not settings.has_anthropic:
+        problems.append("LLM_PROVIDER is anthropic but ANTHROPIC_API_KEY is not set.")
+    if settings.llm_provider == "openai" and not settings.has_openai:
+        problems.append("LLM_PROVIDER is openai but OPENAI_API_KEY is not set.")
+    if "openai" in (settings.stt_provider, settings.tts_provider) and not settings.has_openai:
+        problems.append("OpenAI speech is selected but OPENAI_API_KEY is not set.")
+    return problems
+
+
+class StartRequest(BaseModel):
+    speak: bool = True
+
+
+class ChatRequest(BaseModel):
+    session_id: str
+    text: str
+    speak: bool = False
+
+
+def create_app(agent: VoiceAgent | None = None, settings: Settings | None = None) -> FastAPI:
+    settings = settings or load_settings()
+    agent = agent or build_agent(settings)
+    problems = _check_keys(settings)
+    for p in problems:
+        log.warning(p)
+    service = agent.service
+
+    app = FastAPI(title="Risk Capture Voice Agent")
+
+    @app.get("/")
+    def index():
+        return FileResponse(STATIC / "index.html")
+
+    @app.get("/api/health")
+    def health():
+        return {
+            "project": agent.project.name,
+            "today": service.today().isoformat(),
+            "providers": {"stt": getattr(agent.stt, "name", None), "llm": agent.llm.name, "tts": agent.tts.name},
+            "models": {"llm": getattr(agent.llm, "model", None),
+                       "stt": getattr(agent.stt, "model", None) or getattr(agent.stt, "model_size", None),
+                       "tts": getattr(agent.tts, "model", None)},
+            "packages": agent.project.packages,
+            "problems": problems,
+        }
+
+    # -- the call ---------------------------------------------------------------
+    @app.post("/api/session")
+    def start_session(req: StartRequest | None = None):
+        return agent.start_session(speak=(req.speak if req else True))
+
+    @app.post("/api/voice")
+    def voice(session_id: str = Form(...), audio: UploadFile = File(...)):
+        data = audio.file.read(MAX_AUDIO_BYTES + 1)
+        if len(data) > MAX_AUDIO_BYTES:
+            raise HTTPException(413, "Recording too long.")
+        if len(data) < 500:
+            raise HTTPException(400, "Recording was empty. Hold the button a little longer.")
+        try:
+            return agent.handle_audio(session_id, data, audio.filename or "speech.webm",
+                                      audio.content_type or "audio/webm")
+        except KeyError as e:
+            raise HTTPException(404, str(e)) from None
+        except Exception as e:
+            log.exception("Voice turn failed")
+            raise HTTPException(500, f"{type(e).__name__}: {e}") from None
+
+    @app.post("/api/chat")
+    def chat(req: ChatRequest):
+        if not req.text.strip():
+            raise HTTPException(400, "Empty message.")
+        try:
+            return agent.handle_text(req.session_id, req.text, speak=req.speak)
+        except KeyError as e:
+            raise HTTPException(404, str(e)) from None
+
+    # -- the register -----------------------------------------------------------
+    @app.get("/api/risks")
+    def risks(package: str | None = None, status: str | None = "Open", source: str | None = None):
+        return service.list_risks(package=package, status=status or None, source=source)
+
+    @app.get("/api/risks/{risk_id}")
+    def risk(risk_id: str):
+        result = service.get_risk(risk_id)
+        if not result["ok"]:
+            raise HTTPException(404, result["message"])
+        return result["risk"]
+
+    @app.get("/api/kpis")
+    def kpis():
+        return service.kpis()
+
+    @app.get("/api/export/{table}.csv")
+    def export(table: str):
+        if table not in ("risks", "mitigations", "history"):
+            raise HTTPException(404, "Use risks, mitigations or history.")
+        rows = service.export_rows(table)
+        buf = io.StringIO()
+        if rows:
+            w = csv.DictWriter(buf, fieldnames=list(rows[0]))
+            w.writeheader()
+            w.writerows(rows)
+        return StreamingResponse(iter([buf.getvalue()]), media_type="text/csv",
+                                 headers={"Content-Disposition": f'attachment; filename="{table}.csv"'})
+
+    return app
+
+
+app = create_app()
