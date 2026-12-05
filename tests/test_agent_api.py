@@ -14,6 +14,7 @@ from app.llm import ToolCall, TurnResult
 from app.main import create_app
 from app.project import Project
 from app.risk import RiskService
+from app.speech import BrowserTTS, LocalWhisperSTT
 
 ROOT = Path(__file__).resolve().parents[1]
 NOW = datetime(2026, 11, 8, 12, 0, tzinfo=ZoneInfo("Europe/London"))
@@ -113,3 +114,20 @@ def test_exports_and_errors(client):
     assert client.get("/api/risks/R-9999").status_code == 404
     assert client.post("/api/chat", json={"session_id": "nope", "text": "hi"}).status_code == 404
     assert client.get("/").status_code == 200
+
+
+def test_health_reports_local_whisper_without_loading_it(tmp_path):
+    """/api/health must not touch LocalWhisperSTT.model: it is a lazy property that loads
+    (or fails to import) faster-whisper. With no API keys set, STT defaults to 'local', so
+    this is the state a first-time user hits before installing requirements-local.txt."""
+    service = RiskService(tmp_path / "t.db", Project.load(ROOT / "data" / "project.json"),
+                          seed_dir=ROOT / "data", now_fn=lambda: NOW)
+    stt = LocalWhisperSTT(model_size="base.en")
+    client = TestClient(create_app(agent=VoiceAgent(service, ScriptedLLM(), stt, BrowserTTS()),
+                                   settings=load_settings()))
+
+    body = client.get("/api/health").json()
+
+    assert body["providers"]["stt"] == "local"
+    assert body["models"]["stt"] == "base.en"
+    assert stt._model is None, "health should not have loaded the Whisper model"

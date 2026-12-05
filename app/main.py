@@ -104,7 +104,9 @@ def create_app(agent: VoiceAgent | None = None, settings: Settings | None = None
             "today": service.today().isoformat(),
             "providers": {"stt": getattr(agent.stt, "name", None), "llm": agent.llm.name, "tts": agent.tts.name},
             "models": {"llm": getattr(agent.llm, "model", None),
-                       "stt": getattr(agent.stt, "model", None) or getattr(agent.stt, "model_size", None),
+                       # model_size first: LocalWhisperSTT.model is a lazy property that would try to
+                       # load Whisper (and raise if it is not installed) just to report the model name.
+                       "stt": getattr(agent.stt, "model_size", None) or getattr(agent.stt, "model", None),
                        "tts": getattr(agent.tts, "model", None)},
             "packages": agent.project.packages,
             "problems": problems,
