@@ -15,12 +15,13 @@ It's a portfolio project for project controls and data roles. **All data is synt
 ## Commands
 
 ```bash
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt            # requirements-local.txt adds offline Whisper STT
+# Needs Python 3.10+; macOS system python3 is 3.9 and will NOT work (see Environment decisions)
+uv venv --python 3.12 .venv
+uv pip install --python .venv/bin/python -r requirements.txt   # requirements-local.txt adds offline Whisper STT
 cp .env.example .env                       # add OPENAI_API_KEY and/or ANTHROPIC_API_KEY
-uvicorn app.main:app --reload              # test console at http://localhost:8000
-python chat_cli.py                         # text-only chat in the terminal (no mic)
-pytest -q                                  # no API keys or network needed
+.venv/bin/uvicorn app.main:app --reload    # test console at http://localhost:8000
+.venv/bin/python chat_cli.py               # text-only chat in the terminal (no mic)
+.venv/bin/python -m pytest -q              # no API keys or network needed
 python scripts/generate_synthetic_register.py   # rebuild seed CSVs, then delete data/risk_register.db
 ```
 
@@ -58,18 +59,36 @@ Providers are chosen automatically from the keys in `.env`. Override them with `
   committed seed CSVs. LLM and speech calls are faked, and SDK request shapes are checked against a mock
   HTTP transport.
 
-## Status (as of December 2026)
+## Status (as of 2026-12-05)
 
-- Built in November 2026. 26 tests pass.
-- **Not yet run with live API keys or a real microphone.** First job: make real calls, then tune
-  `app/prompts.py` and the tool descriptions based on what the model actually does.
+- Built in November 2026. **27 tests pass** on Python 3.12.
+- Under git since 2026-12-05 (`main`, repo-local `user.name`/`user.email`; no remote yet).
+- **Not yet run with live API keys or a real microphone.** `.env` exists but has no keys, so the health
+  endpoint reports `LLM_PROVIDER is openai but OPENAI_API_KEY is not set`. First job: paste a key, make
+  real calls, then tune `app/prompts.py` and the tool descriptions based on what the model actually does.
 - The seed CSVs were generated as of 2026-11-08, so some proximity and due dates are now in the past. Run
   the generator with today's date for a fresher demo, then delete `data/risk_register.db` to reseed.
+  (Seeded register today: 43 open risks, average quality 84.7, 23 overdue actions, 18 past proximity.)
+
+## Environment decisions (2026-12-05)
+
+- **Python 3.12 via `uv`, not the system Python.** macOS ships 3.9.6, which cannot run this project:
+  FastAPI evaluates route annotations like `package: str | None` at runtime, and PEP 604 unions fail on
+  3.9 even with `from __future__ import annotations`. The venv is a uv-managed CPython 3.12:
+  `uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -r requirements.txt`.
+  The system Python was left untouched. Plain `python3 -m venv` as in the README will NOT work here.
+- **`.env.example` was missing** even though README.md and CLAUDE.md both told you to `cp .env.example .env`.
+  Written from `app/config.py`, listing both keys and every provider/model/path override.
+- **`.gitignore` added** so `.env`, `data/risk_register.db`, `.venv/` and `__pycache__/` stay out of the repo.
 
 ## Known gaps and small to-dos
 
 - `quality.py` uses `date.today()` for the past-due warning, while the service uses its own clock
   (`RiskService.now`). Pass the service date into `score_risk` for consistency.
+- Editing `.env` does not restart the server: `uvicorn --reload` watches `.py` files only. After pasting a
+  key, restart uvicorn (or touch `app/main.py`) before the new provider is picked up.
+- Watch for more lazy-property-vs-`getattr` traps like the `/api/health` one fixed on 2026-12-05: reporting
+  code that probes a provider attribute can trigger a model load. Report cheap attributes only.
 - Duplicate search is keyword-based. Good enough for the demo, but it misses paraphrases with no shared
   words.
 - Turns run in sequence (record → STT → LLM → TTS), so expect a pause of a couple of seconds per reply.
@@ -77,6 +96,9 @@ Providers are chosen automatically from the keys in `.env`. Override them with `
 
 ## Next steps (in rough order)
 
+0. **Paste an API key into `.env` and restart uvicorn.** Everything below waits on this. `OPENAI_API_KEY`
+   alone gives the full voice loop (OpenAI STT + LLM + TTS); `ANTHROPIC_API_KEY` alone gives Claude for the
+   LLM but needs `pip install -r requirements-local.txt` for Whisper STT and falls back to the browser voice.
 1. First live calls and prompt tuning. Write 10 to 20 scripted test conversations and run them through
    `/api/chat`.
 2. NEC early warning register: an `early_warnings` table, a `raise_early_warning` tool, deadlines, and
