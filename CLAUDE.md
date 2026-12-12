@@ -62,7 +62,11 @@ Providers are chosen automatically from the keys in `.env`. Override them with `
 ## Status (as of 2026-12-05)
 
 - Built in November 2026. **27 tests pass** on Python 3.12.
-- Under git since 2026-12-05 (`main`, repo-local `user.name`/`user.email`; no remote yet).
+- Under git since 2026-12-05 (`main`, repo-local `user.name`/`user.email`).
+- **Public on GitHub since 2026-12-12:** https://github.com/RathanRaju/risk-capture-voice-agent
+  Before any push, check nothing sensitive is staged: `.env` and `data/risk_register.db` are gitignored and
+  have never been committed. The repo is public, so treat every commit as published — and keep to the
+  synthetic-data rule above, which now matters for real.
 - **Not yet run with live API keys or a real microphone.** `.env` exists but has no keys, so the health
   endpoint reports `LLM_PROVIDER is openai but OPENAI_API_KEY is not set`. First job: paste a key, make
   real calls, then tune `app/prompts.py` and the tool descriptions based on what the model actually does.
