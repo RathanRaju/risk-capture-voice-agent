@@ -26,5 +26,6 @@ services:
         value: "60"
       - key: DEMO_SESSION_TURNS
         value: "12"
-      - key: PYTHON_VERSION
-        value: "3.12.9"
+    # Python version comes from .python-version (3.12). Deliberately NOT set here as well:
+    # a PYTHON_VERSION env var silently outranks that file, so two mechanisms means the file
+    # stops working without saying so.

@@ -61,7 +61,8 @@ app. Other modules:
   same reason `RiskService` does. One worker only (`--workers 1` in `render.yaml`): sessions and
   counters both live in memory.
 - `.python-version` pins 3.12. **Render defaults new services to 3.14**, which this project has never
-  been tested on. Do not delete that file.
+  been tested on. Do not delete that file, and do not also set a `PYTHON_VERSION` env var: it
+  outranks the file, so the file would stop working without any error to tell you.
 - Free Render has no persistent disk and spins down after ~15 minutes. Survivable only because
   `_seed_if_empty` reseeds from the committed CSVs, so a cold start looks like a fresh demo rather
   than an empty one. Voice-captured risks are lost on restart.

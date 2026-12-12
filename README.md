@@ -140,7 +140,11 @@ disk when that starts to matter.
    **Start call** and keeps it for the tab.
 
 `.python-version` pins 3.12. Do not remove it: Render now defaults new services to 3.14, which this
-project has never been tested on.
+project has never been tested on. Do not add a `PYTHON_VERSION` environment variable either — it
+silently outranks the file, so you would end up with two pins and one of them quietly doing nothing.
+
+Render re-prompts for `sync: false` values only when the Blueprint is first created. After that it
+ignores them, so change a key or the access code in the service's **Environment** tab, not here.
 
 The microphone needs HTTPS, which Render provides. That is also why you cannot demo the voice loop by
 sharing a plain `http://` address of your laptop — browsers only allow microphone access on a secure
