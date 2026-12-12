@@ -3,6 +3,7 @@
 These prove the tool-use loop sends correctly shaped requests and parses real SDK response objects.
 """
 
+import io
 import json
 
 import anthropic
@@ -116,3 +117,128 @@ def test_openai_speech_round_trip():
     assert audio == b"ID3fake-mp3" and mime == "audio/mpeg"
     assert seen[1]["body"]["model"] == "gpt-4o-mini-tts" and seen[1]["body"]["voice"] == "coral"
     assert seen[1]["body"]["instructions"] == "Calm risk manager"
+
+
+# ---------------------------------------------------------------------------
+# LiveKit Inference TTS (cloned voices)
+#
+# The SDK is an optional dependency, so every test here injects a fake engine shaped like
+# livekit.agents.inference.TTS. That keeps pytest offline, free, and runnable in a venv
+# that has never installed livekit-agents.
+# ---------------------------------------------------------------------------
+
+import sys
+import wave
+
+import pytest
+
+from app.speech import LiveKitTTS
+
+
+class FakeFrame:
+    """Shaped like livekit.rtc.AudioFrame: .data is a memoryview of pcm_s16le."""
+
+    def __init__(self, pcm: bytes, sample_rate: int = 24000, num_channels: int = 1):
+        self.data = memoryview(pcm)
+        self.sample_rate = sample_rate
+        self.num_channels = num_channels
+
+
+class FakeStream:
+    def __init__(self, frames):
+        self._frames = list(frames)
+        self.closed = False
+
+    def __aiter__(self):
+        async def gen():
+            for f in self._frames:
+                yield type("Ev", (), {"frame": f})()
+        return gen()
+
+    async def aclose(self):
+        self.closed = True
+
+
+class FakeEngine:
+    def __init__(self, frames):
+        self._frames = frames
+        self.text = None
+        self.stream = None
+        self.closed = False
+
+    def synthesize(self, text):
+        self.text = text
+        self.stream = FakeStream(self._frames)
+        return self.stream
+
+    async def aclose(self):
+        self.closed = True
+
+
+def test_livekit_tts_wraps_streamed_pcm_in_a_wav_container():
+    pcm_a, pcm_b = b"\x01\x00" * 240, b"\x02\x00" * 240
+    engine = FakeEngine([FakeFrame(pcm_a), FakeFrame(pcm_b)])
+    tts = LiveKitTTS(model="cartesia/sonic-3", voice="v_RT5PsNhXvMaB", engine=engine)
+
+    audio, mime = tts.synthesize("Roughly how likely is that?")
+
+    assert mime == "audio/wav"
+    assert engine.text == "Roughly how likely is that?"
+    with wave.open(io.BytesIO(audio)) as w:
+        assert w.getnchannels() == 1
+        assert w.getsampwidth() == 2          # pcm_s16le
+        assert w.getframerate() == 24000
+        assert w.readframes(w.getnframes()) == pcm_a + pcm_b
+
+
+def test_livekit_tts_follows_the_frames_own_sample_rate():
+    """The frames are authoritative: a model that returns 44.1kHz must not be labelled 24kHz."""
+    engine = FakeEngine([FakeFrame(b"\x00\x00" * 100, sample_rate=44100, num_channels=2)])
+    audio, _ = LiveKitTTS(sample_rate=24000, engine=engine).synthesize("hello")
+    with wave.open(io.BytesIO(audio)) as w:
+        assert w.getframerate() == 44100 and w.getnchannels() == 2
+
+
+def test_livekit_tts_always_closes_the_stream_but_not_an_injected_engine():
+    engine = FakeEngine([FakeFrame(b"\x00\x00" * 10)])
+    LiveKitTTS(engine=engine).synthesize("hello")
+    assert engine.stream.closed is True, "the websocket stream must be drained and closed"
+    assert engine.closed is False, "an injected engine is the caller's to close"
+
+
+def test_livekit_tts_skips_empty_text_without_calling_the_api():
+    engine = FakeEngine([FakeFrame(b"\x00\x00")])
+    assert LiveKitTTS(engine=engine).synthesize("   ") is None
+    assert engine.text is None
+
+
+def test_livekit_tts_returns_none_when_the_model_sends_no_audio():
+    """agent._speak treats None as 'let the browser say it', which is the right fallback."""
+    assert LiveKitTTS(engine=FakeEngine([])).synthesize("hello") is None
+
+
+def test_livekit_tts_explains_how_to_install_the_sdk(monkeypatch):
+    monkeypatch.setitem(sys.modules, "livekit.agents", None)
+    with pytest.raises(RuntimeError, match="requirements-livekit.txt"):
+        LiveKitTTS().synthesize("hello")
+
+
+def test_livekit_tts_omits_voice_when_none_is_configured(monkeypatch):
+    """No LIVEKIT_VOICE_ID must mean 'provider default', not voice=''."""
+    captured = {}
+
+    class FakeInference:
+        @staticmethod
+        def TTS(**kwargs):
+            captured.update(kwargs)
+            return FakeEngine([FakeFrame(b"\x00\x00" * 10)])
+
+    monkeypatch.setitem(sys.modules, "livekit.agents",
+                        type("M", (), {"inference": FakeInference})())
+    LiveKitTTS(model="inworld/inworld-tts-2", voice="").synthesize("hello")
+    assert "voice" not in captured
+    assert captured["model"] == "inworld/inworld-tts-2" and captured["sample_rate"] == 24000
+
+    captured.clear()
+    LiveKitTTS(voice="v_abc123").synthesize("hello")
+    assert captured["voice"] == "v_abc123"

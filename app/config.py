@@ -44,6 +44,10 @@ class Settings:
     openai_tts_voice: str
     openai_tts_instructions: str
 
+    livekit_tts_model: str
+    livekit_voice_id: str
+    livekit_sample_rate: int
+
     @property
     def has_openai(self) -> bool:
         return bool(_env("OPENAI_API_KEY"))
@@ -52,6 +56,10 @@ class Settings:
     def has_anthropic(self) -> bool:
         return bool(_env("ANTHROPIC_API_KEY"))
 
+    @property
+    def has_livekit(self) -> bool:
+        return bool(_env("LIVEKIT_API_KEY") and _env("LIVEKIT_API_SECRET"))
+
 
 def load_settings() -> Settings:
     has_openai = bool(_env("OPENAI_API_KEY"))
@@ -59,7 +67,9 @@ def load_settings() -> Settings:
 
     llm = _env("LLM_PROVIDER").lower() or ("anthropic" if has_anthropic else "openai")
     stt = _env("STT_PROVIDER").lower() or ("openai" if has_openai else "local")
-    tts = _env("TTS_PROVIDER").lower() or ("openai" if has_openai else "browser")
+    has_livekit_voice = bool(_env("LIVEKIT_API_KEY") and _env("LIVEKIT_VOICE_ID"))
+    tts = _env("TTS_PROVIDER").lower() or ("livekit" if has_livekit_voice else
+                                           "openai" if has_openai else "browser")
 
     def path(name: str, default: str) -> Path:
         p = Path(_env(name, default))
@@ -83,4 +93,7 @@ def load_settings() -> Settings:
             "OPENAI_TTS_INSTRUCTIONS",
             "Speak like a calm, experienced project risk manager on a phone call. Clear, friendly, natural pace, British English.",
         ),
+        livekit_tts_model=_env("LIVEKIT_TTS_MODEL", "cartesia/sonic-3"),
+        livekit_voice_id=_env("LIVEKIT_VOICE_ID"),
+        livekit_sample_rate=int(_env("LIVEKIT_SAMPLE_RATE", "24000")),
     )

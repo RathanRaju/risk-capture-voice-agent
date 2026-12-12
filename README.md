@@ -45,6 +45,28 @@ On Windows, use `python -m venv .venv` and `.venv\Scripts\activate` instead.
 | `ANTHROPIC_API_KEY` only | Local Whisper (`pip install -r requirements-local.txt`) | Claude `claude-haiku-5-5` | Browser voice |
 | Both | OpenAI | Claude | OpenAI |
 
+### Speaking in your own voice (optional)
+
+The agent can reply in a cloned voice, including your own. Clone it in the
+[LiveKit Cloud](https://cloud.livekit.io) dashboard under **Voices → Custom voices**: upload or record
+about ten seconds and it returns a voice id like `v_RT5PsNhXvMaB`. Then:
+
+```bash
+pip install -r requirements-livekit.txt
+```
+
+```bash
+# in .env
+LIVEKIT_API_KEY=...
+LIVEKIT_API_SECRET=...
+LIVEKIT_VOICE_ID=v_RT5PsNhXvMaB
+```
+
+Setting a voice id selects LiveKit for text-to-speech automatically; speech-to-text and the LLM are
+unchanged. Custom voices need a paid LiveKit Cloud plan. If LiveKit fails mid-call the reply still
+arrives and the page falls back to the browser voice, so a cloning outage costs you the audio, never
+the conversation. Only clone a voice you have the right to use.
+
 ## Demo script
 
 | Say this | What should happen |
@@ -115,7 +137,7 @@ app/
   similarity.py  Duplicate search (keywords + construction synonyms; easy to swap for embeddings)
   project.py     Packages, categories, people, scales, ratings
   llm.py         Tool-calling loop for Claude and OpenAI
-  speech.py      STT (OpenAI or local Whisper) and TTS (OpenAI or browser voice)
+  speech.py      STT (OpenAI or local Whisper) and TTS (OpenAI, LiveKit cloned voice, or browser)
   db.py          SQLite schema: risks, mitigations, risk_history
 data/project.json             Project reference data (fictional)
 data/seed_*.csv               Synthetic Risk Register and Mitigation Register
@@ -123,6 +145,7 @@ scripts/generate_synthetic_register.py   Rebuild the synthetic data
 static/index.html             Test console
 chat_cli.py                   Text-only chat in the terminal
 tests/                        pytest suite (no keys or network needed)
+evals/                        scripted conversations for prompt tuning (needs a live model)
 ```
 
 ## Tests and data

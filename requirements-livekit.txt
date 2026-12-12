@@ -1,0 +1,8 @@
+# Optional: speak replies in a cloned voice through LiveKit Inference (TTS_PROVIDER=livekit).
+#
+# Create the clone in the LiveKit Cloud dashboard under Voices > Custom voices, then put the
+# v_... id in LIVEKIT_VOICE_ID. Custom voices need a paid LiveKit Cloud plan (Ship or higher).
+#
+# This is a heavy dependency for one TTS call, which is why it is not in requirements.txt:
+# nothing here is imported unless TTS_PROVIDER=livekit.
+livekit-agents>=1.0

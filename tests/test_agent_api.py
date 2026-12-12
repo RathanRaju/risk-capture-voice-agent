@@ -131,3 +131,33 @@ def test_health_reports_local_whisper_without_loading_it(tmp_path):
     assert body["providers"]["stt"] == "local"
     assert body["models"]["stt"] == "base.en"
     assert stt._model is None, "health should not have loaded the Whisper model"
+
+
+class ExplodingTTS:
+    """A TTS provider having a bad day (LiveKit outage, expired key, quota)."""
+
+    name = "exploding"
+
+    def synthesize(self, text):
+        raise RuntimeError("websocket closed")
+
+
+def test_a_failing_tts_does_not_break_the_call(tmp_path):
+    """The reply must still come back so the page can speak it with the browser voice.
+
+    This matters most for LiveKit: a cloned voice is a nice-to-have, and losing it should
+    cost you the audio, never the conversation.
+    """
+    service = RiskService(tmp_path / "t.db", Project.load(ROOT / "data" / "project.json"),
+                          seed_dir=ROOT / "data", now_fn=lambda: NOW)
+    agent = VoiceAgent(service, ScriptedLLM(), FakeSTT(["anything"]), ExplodingTTS())
+    client = TestClient(create_app(agent=agent, settings=load_settings()))
+
+    start = client.post("/api/session", json={"speak": True}).json()
+    assert "risk capture assistant" in start["reply"]
+    assert start["audio_b64"] is None, "no audio, but the text survived"
+
+    out = client.post("/api/chat", json={"session_id": start["session_id"], "text": "hello",
+                                         "speak": True}).json()
+    assert out["reply"]
+    assert out["audio_b64"] is None

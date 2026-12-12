@@ -31,7 +31,7 @@ python scripts/generate_synthetic_register.py   # rebuild seed CSVs, then delete
 2. Speech to text: `app/speech.py` (OpenAI `gpt-4o-mini-transcribe` or local faster-whisper)
 3. LLM understands: `app/llm.py` (tool-use loop for Claude or OpenAI) plus `app/prompts.py` (interview style)
 4. Agent calls tools: `app/tools.py` (definitions and dispatcher) → `app/risk.py` (register logic) → SQLite
-5. Text to speech: `app/speech.py` (OpenAI `gpt-4o-mini-tts` or the browser's built-in voice)
+5. Text to speech: `app/speech.py` (OpenAI `gpt-4o-mini-tts`, a LiveKit cloned voice, or the browser's)
 
 `app/agent.py` runs the steps for each turn and keeps one session per call. `app/main.py` is the FastAPI
 app. Other modules:
@@ -41,8 +41,28 @@ app. Other modules:
 - `app/project.py`: packages, categories, people, 5×5 scales
 - `app/db.py`: schema for `risks`, `mitigations` and `risk_history`
 
+### LiveKit cloned voices (added 2026-12-12)
+
+`LiveKitTTS` in `app/speech.py` lets the agent speak in a cloned voice. Things that are easy to get
+wrong here:
+
+- `livekit-agents` is an **optional** dependency (`requirements-livekit.txt`), lazy-imported exactly
+  like `faster-whisper`. Never import it at module scope and never add it to `requirements.txt`:
+  `pytest` must keep running in a venv that has never installed it.
+- LiveKit streams `pcm_s16le` over a WebSocket. We drain the stream and wrap the PCM in a WAV
+  container, because the pipeline is turn-based and the page wants one blob. Trust the **frame's**
+  `sample_rate` and `num_channels`, not the configured ones.
+- A fresh engine is built per call on purpose. The SDK's HTTP session binds to the event loop that
+  created it, and each turn runs its own `asyncio.run`, so a cached engine dies on the second call.
+  If you ever cache it, you must also pin a background event loop for the process. For the same
+  reason `synthesize` calls `asyncio.run`, which only works because the FastAPI routes are sync
+  (`def`, so they run in a threadpool). Making those routes `async def` would break it.
+- Custom voices need a paid LiveKit Cloud plan (Ship or higher). `_check_keys` warns when the key,
+  secret or voice id is missing rather than failing at the first spoken reply.
+
 Providers are chosen automatically from the keys in `.env`. Override them with `STT_PROVIDER`,
-`LLM_PROVIDER`, `TTS_PROVIDER` and the model variables (see `.env.example`).
+`LLM_PROVIDER`, `TTS_PROVIDER` and the model variables (see `.env.example`). Setting `LIVEKIT_VOICE_ID`
+alongside a LiveKit key selects `TTS_PROVIDER=livekit` on its own, since you only set a voice id on purpose.
 
 ## Conventions
 
@@ -111,9 +131,16 @@ Providers are chosen automatically from the keys in `.env`. Override them with `
    run against a live model — only against a stub — so its first real run is also its first test.
    Loop: run, keep the report, change one thing in `app/prompts.py`, re-run with `--baseline`.
    See `evals/README.md`.
-2. NEC early warning register: an `early_warnings` table, a `raise_early_warning` tool, deadlines, and
+2. Run the evals with the cloned voice configured. `LiveKitTTS` is unit-tested against a fake
+   engine but has **never spoken a word through the real LiveKit API**, so the first live call is
+   also its first real test. Check the WAV plays in the browser and listen for the sample rate
+   being wrong (chipmunk or slow-motion speech means the frame rate is not what we assumed).
+3. NEC early warning register: an `early_warnings` table, a `raise_early_warning` tool, deadlines, and
    links to risks.
-3. Embeddings for duplicate search. Compare against the keyword matcher on labelled duplicate pairs and
+4. Embeddings for duplicate search. Compare against the keyword matcher on labelled duplicate pairs and
    write up the results.
-4. Power BI report on the CSV exports, and later a Microsoft Fabric Lakehouse.
-5. Phone line through Twilio Media Streams, reusing `VoiceAgent`. Then lower latency with streaming.
+5. Power BI report on the CSV exports, and later a Microsoft Fabric Lakehouse.
+6. Phone line and streaming. Twilio Media Streams reusing `VoiceAgent` is the pencilled-in route, but
+   now that LiveKit is already in the stack it is worth comparing: LiveKit Agents does telephony,
+   streaming and barge-in together, and the cloned voice would come along for free. That is a rewrite
+   of `agent.py` around `AgentSession`, not an addition, so decide it deliberately.

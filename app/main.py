@@ -19,7 +19,7 @@ from .config import ROOT, Settings, load_settings
 from .llm import AnthropicLLM, OpenAILLM
 from .project import Project
 from .risk import RiskService
-from .speech import BrowserTTS, LocalWhisperSTT, OpenAISTT, OpenAITTS
+from .speech import BrowserTTS, LiveKitTTS, LocalWhisperSTT, OpenAISTT, OpenAITTS
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("risk-voice-agent")
@@ -54,10 +54,14 @@ def build_agent(settings: Settings) -> VoiceAgent:
     if settings.tts_provider == "openai":
         tts = OpenAITTS(model=settings.openai_tts_model, voice=settings.openai_tts_voice,
                         instructions=settings.openai_tts_instructions)
+    elif settings.tts_provider == "livekit":
+        tts = LiveKitTTS(model=settings.livekit_tts_model, voice=settings.livekit_voice_id,
+                         sample_rate=settings.livekit_sample_rate)
     elif settings.tts_provider == "browser":
         tts = BrowserTTS()
     else:
-        raise ValueError(f"Unknown TTS_PROVIDER '{settings.tts_provider}' (use openai or browser)")
+        raise ValueError(f"Unknown TTS_PROVIDER '{settings.tts_provider}' "
+                         f"(use openai, livekit or browser)")
 
     return VoiceAgent(service, llm, stt, tts)
 
@@ -70,6 +74,12 @@ def _check_keys(settings: Settings) -> list[str]:
         problems.append("LLM_PROVIDER is openai but OPENAI_API_KEY is not set.")
     if "openai" in (settings.stt_provider, settings.tts_provider) and not settings.has_openai:
         problems.append("OpenAI speech is selected but OPENAI_API_KEY is not set.")
+    if settings.tts_provider == "livekit":
+        if not settings.has_livekit:
+            problems.append("TTS_PROVIDER is livekit but LIVEKIT_API_KEY / LIVEKIT_API_SECRET are not set.")
+        if not settings.livekit_voice_id:
+            problems.append("TTS_PROVIDER is livekit but LIVEKIT_VOICE_ID is not set, so you would get "
+                            "the model's default voice rather than your cloned one.")
     return problems
 
 

@@ -157,3 +157,38 @@ def test_tool_executor(svc):
     assert run("search_risks", {"query": "steel gantry fabrication", "junk": 1})["ok"]
     assert run("nope", {})["error"] == "unknown_tool"
     assert run("create_risk", {"event": "x"})["error"] == "bad_arguments"
+
+
+# -- provider selection ----------------------------------------------------------
+
+def test_livekit_is_chosen_automatically_when_a_cloned_voice_is_configured(monkeypatch):
+    """You only set LIVEKIT_VOICE_ID on purpose, so it should win over OpenAI TTS."""
+    from app.config import load_settings
+
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    monkeypatch.delenv("TTS_PROVIDER", raising=False)
+    monkeypatch.setenv("LIVEKIT_API_KEY", "lk-key")
+    monkeypatch.setenv("LIVEKIT_API_SECRET", "lk-secret")
+    monkeypatch.setenv("LIVEKIT_VOICE_ID", "v_abc123")
+
+    s = load_settings()
+    assert s.tts_provider == "livekit"
+    assert s.livekit_voice_id == "v_abc123"
+    assert s.stt_provider == "openai", "speech-to-text should still use OpenAI"
+
+    monkeypatch.delenv("LIVEKIT_VOICE_ID")
+    assert load_settings().tts_provider == "openai", "no voice id, no reason to use LiveKit"
+
+
+def test_health_warns_when_livekit_is_half_configured(monkeypatch):
+    from app.config import load_settings
+    from app.main import _check_keys
+
+    monkeypatch.setenv("TTS_PROVIDER", "livekit")
+    monkeypatch.setenv("LIVEKIT_API_KEY", "lk-key")
+    monkeypatch.delenv("LIVEKIT_API_SECRET", raising=False)
+    monkeypatch.delenv("LIVEKIT_VOICE_ID", raising=False)
+
+    problems = " ".join(_check_keys(load_settings()))
+    assert "LIVEKIT_API_SECRET" in problems
+    assert "LIVEKIT_VOICE_ID" in problems
