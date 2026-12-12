@@ -82,9 +82,11 @@ alongside a LiveKit key selects `TTS_PROVIDER=livekit` on its own, since you onl
   model belongs in `evals/`, which is run by hand. `tests/test_evals.py` covers the eval harness itself
   (fixture validity, the assertion engine, the style checks) without running a single conversation.
 
-## Status (as of 2026-12-05)
+## Status (as of 2026-12-12)
 
-- Built in November 2026. **27 tests pass** on Python 3.12.
+- Built in November 2026. **74 tests pass** on Python 3.12 (27 at first commit; the evals harness and
+  LiveKitTTS added the rest). The suite needs no keys, no network and no optional dependencies: it is
+  verified to pass with `livekit` blocked from importing.
 - Under git since 2026-12-05 (`main`, repo-local `user.name`/`user.email`).
 - **Public on GitHub since 2026-12-12:** https://github.com/RathanRaju/risk-capture-voice-agent
   Before any push, check nothing sensitive is staged: `.env` and `data/risk_register.db` are gitignored and
@@ -93,6 +95,9 @@ alongside a LiveKit key selects `TTS_PROVIDER=livekit` on its own, since you onl
 - **Not yet run with live API keys or a real microphone.** `.env` exists but has no keys, so the health
   endpoint reports `LLM_PROVIDER is openai but OPENAI_API_KEY is not set`. First job: paste a key, make
   real calls, then tune `app/prompts.py` and the tool descriptions based on what the model actually does.
+  Two pieces of this repo have therefore never run for real: the eval harness (only ever run against a
+  stub server) and `LiveKitTTS` (only ever run against a fake engine). Treat their first live run as a
+  test of themselves, not just of the agent.
 - The seed CSVs were generated as of 2026-11-08, so some proximity and due dates are now in the past. Run
   the generator with today's date for a fresher demo, then delete `data/risk_register.db` to reseed.
   (Seeded register today: 43 open risks, average quality 84.7, 23 overdue actions, 18 past proximity.)
