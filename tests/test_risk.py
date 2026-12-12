@@ -8,7 +8,7 @@ import pytest
 
 from app.project import Project
 from app.quality import score_risk
-from app.risk import RiskService, normalise_risk_id
+from app.risk import RiskService, normalise_ew_id, normalise_risk_id
 from app.tools import ToolExecutor
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -233,3 +233,129 @@ def test_health_warns_when_livekit_is_half_configured(monkeypatch):
     problems = " ".join(_check_keys(load_settings()))
     assert "LIVEKIT_API_SECRET" in problems
     assert "LIVEKIT_VOICE_ID" in problems
+
+
+# -- early warning register (NEC4 clause 15) -------------------------------------
+
+MATTER = ("The Carr Brook culvert survey has slipped so the flood design will not be signed off "
+          "before the excavation starts")
+
+
+def test_raise_early_warning_links_to_the_risk_in_both_audit_trails(svc):
+    out = svc.raise_early_warning(matter=MATTER, raised_by="Olivia", risk_id="R-0035",
+                                  effects=["delay Completion"], meeting_date="2026-11-19")
+    assert out["ok"], out
+    ew = out["early_warning"]
+    assert ew["ew_id"] == "EW-0001"
+    assert ew["ew_id_spoken"] == "early warning 1", "IDs are read aloud, so not 'E W 1'"
+    assert ew["risk_id"] == "R-0035" and ew["risk_title"]
+    assert ew["raised_by"] == "Olivia Turner", "a first name should expand to the full name"
+    assert ew["notified_to"] == "Nadia Rahman", "defaults to whoever holds the notify role"
+    assert out["notified_to_role"] == "Project Manager"
+
+    # the risk shows the warning, and the register flag follows
+    risk = svc.get_risk("R-0035")["risk"]
+    assert [e["ew_id"] for e in risk["early_warnings"]] == ["EW-0001"]
+    assert risk["early_warning_candidate"] is True
+    fields = [h["field"] for h in risk["history"]]
+    assert "early_warning_raised" in fields, "the risk's own trail must record it"
+    assert "early_warning_candidate" in fields, "and the flag change, per the one-way-in rule"
+
+    # and the warning has its own trail
+    assert [h["field"] for h in ew["history"]] == ["raised"]
+
+
+def test_an_early_warning_does_not_need_a_risk(empty):
+    """Clause 15 does not require a register entry first, so risk_id stays optional."""
+    ew = empty.raise_early_warning(
+        matter="The route operator may cancel the down line access on the 22nd",
+        raised_by="Fatima")["early_warning"]
+    assert ew["risk_id"] is None and "risk_id_spoken" not in ew
+    assert ew["status"] == "Open" and ew["effects"] == []
+
+
+def test_loose_effect_wording_maps_onto_the_contract_wording(empty):
+    ew = empty.raise_early_warning(matter=MATTER, raised_by="Olivia",
+                                   effects=["delay completion", "increase the total of the prices"])["early_warning"]
+    assert ew["effects"] == ["delay Completion", "increase the total of the Prices"]
+
+
+def test_an_effect_outside_the_contract_is_refused_with_the_list(empty):
+    """The agent must not invent a fifth matter, and needs the real four to retry with."""
+    out = empty.raise_early_warning(matter=MATTER, raised_by="Olivia", effects=["costs us money"])
+    assert out["error"] == "unknown_ew_effect"
+    assert len(out["matters"]) == 4 and "delay Completion" in out["matters"]
+
+
+@pytest.mark.parametrize("kwargs,code", [
+    ({"matter": "survey late", "raised_by": "Olivia"}, "missing_matter"),
+    ({"matter": MATTER, "raised_by": ""}, "missing_raised_by"),
+    ({"matter": MATTER, "raised_by": "Olivia", "risk_id": "R-9999"}, "not_found"),
+    ({"matter": MATTER, "raised_by": "Olivia", "meeting_date": "2026-10-01"}, "meeting_in_past"),
+    ({"matter": MATTER, "raised_by": "Olivia", "meeting_date": "next Tuesday"}, "invalid_date"),
+])
+def test_raise_early_warning_validation(svc, kwargs, code):
+    out = svc.raise_early_warning(**kwargs)
+    assert out["ok"] is False and out["error"] == code
+    assert svc.list_early_warnings() == [], "nothing should be recorded when it is refused"
+
+
+def test_response_deadline_follows_the_service_clock(empty):
+    """Same one-clock rule as the rubric: overdue is measured against RiskService.now."""
+    ew = empty.raise_early_warning(matter=MATTER, raised_by="Olivia")["early_warning"]
+    assert ew["notified_date"] == "2026-11-08"
+    assert ew["response_due_date"] == "2026-11-15", "notified + early_warning_response_days"
+    assert ew["days_until_due"] == 7 and ew["overdue"] is False
+
+    later = RiskService(empty.db_path, PROJECT, seed_dir=None,
+                        now_fn=lambda: datetime(2026, 11, 20, 12, 0, tzinfo=ZoneInfo("Europe/London")))
+    seen = later.list_early_warnings()[0]
+    assert seen["overdue"] is True and seen["days_until_due"] == -5
+    assert later.kpis()["early_warnings_overdue"] == 1
+
+
+def test_early_warning_ids_keep_counting_past_nine(empty):
+    """EW- is two letters, so an id offset written for R- would read '-0007' and reset the count."""
+    for i in range(11):
+        empty.raise_early_warning(matter=f"{MATTER} number {i}", raised_by="Olivia")
+    ids = sorted(e["ew_id"] for e in empty.list_early_warnings())
+    assert ids[-1] == "EW-0011" and len(set(ids)) == 11
+    assert normalise_ew_id("early warning 11") == "EW-0011"
+
+
+def test_closing_an_early_warning_records_the_outcome_and_date(svc):
+    svc.raise_early_warning(matter=MATTER, raised_by="Olivia", risk_id="R-0035")
+    out = svc.update_early_warning("EW-0001", changed_by="Nadia Rahman", status="Closed",
+                                   outcome="Survey brought forward and design signed off",
+                                   note="Closed at the early warning meeting")
+    ew = out["early_warning"]
+    assert sorted(out["changed"]) == ["outcome", "status"]
+    assert ew["status"] == "Closed" and ew["closed_date"] == "2026-11-08"
+    assert ("status", "Open", "Closed") in [(h["field"], h["old_value"], h["new_value"]) for h in ew["history"]]
+    assert svc.list_early_warnings(status="Open") == []
+    assert len(svc.list_early_warnings(status="Closed")) == 1
+
+    reopened = svc.update_early_warning("EW-0001", changed_by="Nadia Rahman", status="Open")["early_warning"]
+    assert reopened["closed_date"] is None, "reopening must not leave a closed date behind"
+
+
+def test_a_notified_matter_cannot_be_quietly_rewritten(svc):
+    """A notification that has been given is a record. Correcting it means closing and re-raising."""
+    svc.raise_early_warning(matter=MATTER, raised_by="Olivia")
+    out = svc.update_early_warning("EW-0001", changed_by="Nadia Rahman", matter="something else entirely")
+    assert out["error"] == "unknown_fields"
+    assert svc.get_early_warning("EW-0001")["early_warning"]["matter"] == MATTER
+
+
+def test_early_warning_export_is_flat_enough_for_power_bi(svc):
+    svc.raise_early_warning(matter=MATTER, raised_by="Olivia", risk_id="R-0035",
+                            effects=["delay Completion", "increase the total of the Prices"])
+    row = svc.export_rows("early_warnings")[0]
+    assert row["effects"] == "delay Completion; increase the total of the Prices", "no JSON in a CSV cell"
+    assert row["is_overdue"] == 0 and row["days_overdue"] == 0
+    assert svc.export_rows("early_warning_history"), "the audit trail exports too"
+
+
+def test_unknown_early_warning_id_is_reported_not_raised(svc):
+    assert svc.get_early_warning("EW-0099")["error"] == "not_found"
+    assert svc.get_early_warning("not an id")["error"] == "invalid_ew_id"

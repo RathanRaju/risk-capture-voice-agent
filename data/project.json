@@ -49,7 +49,8 @@
     {"name": "Megan Price", "role": "Consents Manager", "package": "DES"},
     {"name": "Ben Carter", "role": "Design Manager", "package": "DES"},
     {"name": "Rachel Green", "role": "Commercial Manager", "package": "COM"},
-    {"name": "Samir Patel", "role": "Risk Manager", "package": "COM"}
+    {"name": "Samir Patel", "role": "Risk Manager", "package": "COM"},
+    {"name": "Nadia Rahman", "role": "Project Manager", "package": "COM"}
   ],
 
   "scales": {
@@ -79,5 +80,13 @@
   "likelihood_midpoints": {"1": 0.05, "2": 0.2, "3": 0.4, "4": 0.6, "5": 0.85},
   "rating_thresholds": {"red": 15, "amber": 8},
   "quality_thresholds": {"good": 80, "fair": 60},
-  "early_warning_window_days": 28
+  "early_warning_window_days": 28,
+  "early_warning_response_days": 7,
+  "early_warning_notify_role": "Project Manager",
+  "early_warning_matters": [
+    "increase the total of the Prices",
+    "delay Completion",
+    "delay meeting a Key Date",
+    "impair the performance of the works in use"
+  ]
 }

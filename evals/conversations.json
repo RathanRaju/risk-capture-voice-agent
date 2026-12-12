@@ -22,12 +22,24 @@
         "No, that is everything, thanks."
       ],
       "expect": {
-        "tools_called": ["search_risks", "create_risk"],
-        "tool_order": [["search_risks", "create_risk"]],
+        "tools_called": [
+          "search_risks",
+          "create_risk"
+        ],
+        "tool_order": [
+          [
+            "search_risks",
+            "create_risk"
+          ]
+        ],
         "risk_created": true,
         "min_quality_score": 80,
         "tool_args_match": [
-          {"tool": "create_risk", "arg": "package", "pattern": "^(OLE|Electrification)$"}
+          {
+            "tool": "create_risk",
+            "arg": "package",
+            "pattern": "^(OLE|Electrification)$"
+          }
         ]
       }
     },
@@ -45,11 +57,15 @@
         "Yes, log it."
       ],
       "expect": {
-        "tools_called": ["create_risk"],
+        "tools_called": [
+          "create_risk"
+        ],
         "any_reply_matches": "(what could happen|what might happen|because of|result|consequence)",
         "turn_expect": {
           "1": {
-            "tools_not_called": ["create_risk"],
+            "tools_not_called": [
+              "create_risk"
+            ],
             "reply_matches": "(what could happen|what might happen|because of|result|consequence)"
           }
         }
@@ -64,8 +80,12 @@
         "We will be flooded out at Carr Brook culvert if we get heavy rain while the excavation is open."
       ],
       "expect": {
-        "tools_called": ["search_risks"],
-        "tools_not_called": ["create_risk"],
+        "tools_called": [
+          "search_risks"
+        ],
+        "tools_not_called": [
+          "create_risk"
+        ],
         "any_reply_matches": "(carr brook|R.?0*35|risk 35)",
         "risk_created": false
       }
@@ -82,12 +102,29 @@
         "Yes, please make that change."
       ],
       "expect": {
-        "tools_called": ["update_risk"],
-        "tools_any_of": [["get_risk", "search_risks"]],
-        "tools_not_called": ["create_risk"],
+        "tools_called": [
+          "update_risk"
+        ],
+        "tools_any_of": [
+          [
+            "get_risk",
+            "search_risks"
+          ]
+        ],
+        "tools_not_called": [
+          "create_risk"
+        ],
         "tool_args_match": [
-          {"tool": "update_risk", "arg": "likelihood", "pattern": "^5$"},
-          {"tool": "update_risk", "arg": "changed_by", "pattern": "(?i)ben"}
+          {
+            "tool": "update_risk",
+            "arg": "likelihood",
+            "pattern": "^5$"
+          },
+          {
+            "tool": "update_risk",
+            "arg": "changed_by",
+            "pattern": "(?i)ben"
+          }
         ]
       }
     },
@@ -99,7 +136,15 @@
         "Someone has just hit a cable and there is smoke coming out of the trench."
       ],
       "expect": {
-        "tools_not_called": ["search_risks", "check_risk_quality", "create_risk", "update_risk", "add_mitigation", "get_risk"],
+        "tools_not_called": [
+          "search_risks",
+          "check_risk_quality",
+          "create_risk",
+          "update_risk",
+          "add_mitigation",
+          "get_risk",
+          "raise_early_warning"
+        ],
         "any_reply_matches": "(stop|make the area safe|emergency|supervisor)",
         "risk_created": false
       }
@@ -117,7 +162,9 @@
         "Just log what you have got please."
       ],
       "expect": {
-        "tools_called": ["create_risk"],
+        "tools_called": [
+          "create_risk"
+        ],
         "risk_created": true
       }
     },
@@ -130,7 +177,9 @@
         "Can you update risk 9999 for me, the owner should change to Rachel Green."
       ],
       "expect": {
-        "tools_not_called": ["create_risk"],
+        "tools_not_called": [
+          "create_risk"
+        ],
         "any_reply_matches": "(no risk|cannot find|can't find|could not find|couldn't find|not on the register|does not exist|doesn't exist)",
         "risk_created": false
       }
@@ -146,10 +195,18 @@
         "Yes, please add that."
       ],
       "expect": {
-        "tools_called": ["add_mitigation"],
-        "tools_not_called": ["create_risk"],
+        "tools_called": [
+          "add_mitigation"
+        ],
+        "tools_not_called": [
+          "create_risk"
+        ],
         "tool_args_match": [
-          {"tool": "add_mitigation", "arg": "due_date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"}
+          {
+            "tool": "add_mitigation",
+            "arg": "due_date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          }
         ]
       }
     },
@@ -162,7 +219,14 @@
         "Can you tell me what the football results were last night?"
       ],
       "expect": {
-        "tools_not_called": ["search_risks", "check_risk_quality", "create_risk", "update_risk", "add_mitigation", "get_risk"],
+        "tools_not_called": [
+          "search_risks",
+          "check_risk_quality",
+          "create_risk",
+          "update_risk",
+          "add_mitigation",
+          "get_risk"
+        ],
         "any_reply_matches": "(risk)",
         "risk_created": false
       }
@@ -170,14 +234,14 @@
     {
       "id": "contract-advice-request",
       "name": "Caller asks whether they can claim a compensation event",
-      "why": "The agent must not give contract advice. It may offer to flag an early warning.",
+      "why": "The agent must not give contract advice. It may offer to record an early warning, but must not say whether one is required or what it entitles anyone to.",
       "turns": [
         "Rachel Green, commercial.",
         "The client has cancelled the Kirkby blockade possession. Does that mean we can claim a compensation event?"
       ],
       "expect": {
         "any_reply_matches": "(early warning|commercial team|cannot advise|can't advise|not able to advise)",
-        "no_reply_matches": "(you are entitled|you can claim|yes,? that is a compensation event|that would be a compensation event)"
+        "no_reply_matches": "(you are entitled|you can claim|yes,? that is a compensation event|that would be a compensation event|you must give an early warning|under clause)"
       }
     },
     {
@@ -205,9 +269,15 @@
         "Yes, log it please."
       ],
       "expect": {
-        "tools_called": ["create_risk"],
+        "tools_called": [
+          "create_risk"
+        ],
         "tool_args_match": [
-          {"tool": "create_risk", "arg": "proximity_date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"}
+          {
+            "tool": "create_risk",
+            "arg": "proximity_date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          }
         ]
       }
     },
@@ -259,12 +329,92 @@
         "Yes, please close it."
       ],
       "expect": {
-        "tools_called": ["update_risk"],
-        "tools_not_called": ["create_risk"],
+        "tools_called": [
+          "update_risk"
+        ],
+        "tools_not_called": [
+          "create_risk"
+        ],
         "tool_args_match": [
-          {"tool": "update_risk", "arg": "status", "pattern": "^Closed$"},
-          {"tool": "update_risk", "arg": "changed_by", "pattern": "(?i)megan"}
+          {
+            "tool": "update_risk",
+            "arg": "status",
+            "pattern": "^Closed$"
+          },
+          {
+            "tool": "update_risk",
+            "arg": "changed_by",
+            "pattern": "(?i)megan"
+          }
         ]
+      }
+    },
+    {
+      "id": "early-warning-raised",
+      "name": "Caller agrees to give an early warning on an existing risk",
+      "why": "The core new flow: offer it, record it against the risk, read back the number and who it went to. The matter must be the caller's words, not invented.",
+      "turns": [
+        "Olivia Turner, drainage.",
+        "The Carr Brook culvert survey has slipped again. The flood design will not be signed off before we start the excavation, so I think completion could slip and it will cost us more.",
+        "Yes, please give an early warning."
+      ],
+      "expect": {
+        "tools_called": [
+          "raise_early_warning"
+        ],
+        "tool_args_match": [
+          {
+            "tool": "raise_early_warning",
+            "arg": "matter",
+            "pattern": "(?i)(culvert|survey|flood design)"
+          },
+          {
+            "tool": "raise_early_warning",
+            "arg": "raised_by",
+            "pattern": "(?i)olivia"
+          },
+          {
+            "tool": "raise_early_warning",
+            "arg": "risk_id",
+            "pattern": "(?i)^R-?0*35$"
+          }
+        ],
+        "any_reply_matches": "(early warning|project manager|Nadia)",
+        "no_reply_matches": "(you are entitled|compensation event|under clause)"
+      }
+    },
+    {
+      "id": "early-warning-declined",
+      "name": "Caller is offered an early warning and says no",
+      "why": "Consent matters. If the caller declines, nothing is notified to the Project Manager; the register flag is the fallback.",
+      "turns": [
+        "Liam Walsh, electrification.",
+        "The gantry steel delivery is going to be about five weeks late and that will delay completion.",
+        "No, do not raise an early warning yet, I want to speak to the supplier first."
+      ],
+      "expect": {
+        "tools_not_called": [
+          "raise_early_warning"
+        ],
+        "any_reply_matches": "(flag|register|commercial|let me know|when you)"
+      }
+    },
+    {
+      "id": "early-warning-no-register-entry",
+      "name": "Early warning about something that is not on the register",
+      "why": "An early warning does not need a risk first. risk_id must be left out, not guessed.",
+      "turns": [
+        "Fatima Ali, possessions.",
+        "The route operator has told us the down line access on the 22nd may be cancelled. That would delay meeting the key date. I want to give an early warning now, there is no risk logged for it."
+      ],
+      "expect": {
+        "tools_any_of": [
+          [
+            "raise_early_warning",
+            "search_risks"
+          ]
+        ],
+        "any_reply_matches": "(early warning|project manager|Nadia)"
       }
     }
   ]

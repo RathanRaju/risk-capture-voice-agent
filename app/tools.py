@@ -106,6 +106,37 @@ TOOLS: list[dict] = [
         },
     },
     {
+        "name": "raise_early_warning",
+        "description": (
+            "Record that the caller is giving an early warning about a matter (NEC early warning, contract "
+            "clause 15). Only call it after the caller has clearly agreed to give one; offer it, don't assume. "
+            "Pass risk_id when the matter is already a risk on the register, so the two are linked. This only "
+            "records the notification and tells the caller who it goes to. Never tell the caller whether a "
+            "warning is required, what it entitles anyone to, or whether it is a compensation event."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "matter": {"type": "string",
+                           "description": "The matter being notified, in one sentence in the caller's words."},
+                "raised_by": {"type": "string", "description": "Name of the person giving the early warning."},
+                "risk_id": {"type": "string",
+                            "description": "The related risk, e.g. R-0035, if it is already on the register."},
+                "effects": {
+                    "type": "array",
+                    "description": ("Which of the contract's matters this could cause, copied from the list in "
+                                    "your instructions. Pass only the ones the caller actually said."),
+                    "items": {"type": "string"},
+                },
+                "notified_to": {"type": "string",
+                                "description": "Who it is being given to. Leave out for the Project Manager."},
+                "meeting_date": {"type": "string",
+                                 "description": "The early warning meeting it should go to, YYYY-MM-DD."},
+            },
+            "required": ["matter", "raised_by"],
+        },
+    },
+    {
         "name": "add_mitigation",
         "description": "Add a mitigation action to an existing risk, with a named owner and a due date.",
         "parameters": {

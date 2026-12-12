@@ -104,25 +104,52 @@ Risk score = likelihood × the higher of cost and time impact, on a 5×5 matrix.
 14 is Amber, and below 8 is Green. You can change the scales, thresholds, packages and people in
 `data/project.json`.
 
+## Early warning register
+
+Beyond scoring risks, the agent can record an NEC early warning. If the caller describes something that
+could increase the total of the Prices, delay Completion, delay a Key Date, or impair the performance of
+the works in use, the agent says it may be worth giving an early warning and asks whether to give one
+now. Only if the caller agrees does it call `raise_early_warning`.
+
+What gets recorded: the matter in the caller's own words, which of those four it could cause, who gave it,
+who it went to (the Project Manager by default), the date, and the related risk when there is one. An
+early warning does not need a register entry first, so `risk_id` is optional. When it is set, the warning
+appears on the risk and in the risk's audit trail, and the register flag follows.
+
+`response_due_date` is seven days after the notification. That is this project's own target for picking
+the warning up, configurable as `early_warning_response_days` — it is not a deadline from the contract.
+
+**The agent records; it does not advise.** It will not tell you whether a warning is required, what it
+entitles anyone to, or whether something is a compensation event. Ask it and it says that is for the
+Project Manager or the commercial team, and offers to record the warning or pass the question on. That
+boundary is enforced by a rule in the prompt and by the `contract-advice-request` eval.
+
+The register starts empty on a fresh clone. Raising one on a call is the quickest way to see it work.
+
 ## Power BI
 
-The app serves three flat tables:
+The app serves five flat tables:
 
 - `http://localhost:8000/api/export/risks.csv`: one row per risk, including scores, rating, quality score
   and grade, the JSON list of what's missing, `expected_cost_gbp` (exposure × likelihood midpoint) and
   `source` (seed or voice)
 - `http://localhost:8000/api/export/mitigations.csv`: actions, with `is_overdue` and `days_overdue`
+- `http://localhost:8000/api/export/early_warnings.csv`: early warnings given, with the matter, the
+  contract effects as a `;`-separated list, who it went to, and `is_overdue` / `days_overdue` against the
+  project's response target
 - `http://localhost:8000/api/export/history.csv`: the audit trail of every change
+- `http://localhost:8000/api/export/early_warning_history.csv`: the same for early warnings
 
 To connect, choose **Get Data → Web** in Power BI Desktop and paste each URL. Relate `risk_id` from
-`risks` to `mitigations` and `history`.
+`risks` to `mitigations`, `history` and `early_warnings`, and `ew_id` to `early_warning_history`.
 
 Visuals worth building:
 - a quality score distribution by package;
 - how quality scores change as risks are updated (from `history`);
 - a likelihood × impact heatmap;
 - overdue action ageing;
-- voice-captured versus manually entered quality.
+- voice-captured versus manually entered quality;
+- early warnings given per month, and how many are past the response target.
 
 ## Project layout
 
@@ -166,12 +193,10 @@ python scripts/generate_synthetic_register.py        # new synthetic data (then 
 
 ## Next steps
 
-1. **NEC early warnings:** add an early warning register and a `raise_early_warning` tool, with deadlines
-   and links to risks. Today the agent only flags candidates.
-2. **Better duplicate search:** compare the keyword matcher with embeddings on a labelled set of duplicate
+1. **Better duplicate search:** compare the keyword matcher with embeddings on a labelled set of duplicate
    pairs, and write up the results.
-3. **Microsoft Fabric:** land the register in a Lakehouse (notebook or Dataflow Gen2) and build a Direct
+2. **Microsoft Fabric:** land the register in a Lakehouse (notebook or Dataflow Gen2) and build a Direct
    Lake report.
-4. **Phone line:** connect a Twilio number so site teams can call in. Reuse `VoiceAgent`.
-5. **Evals:** script 30+ conversations, run them through `/api/chat`, and track the average quality score
+3. **Phone line:** connect a Twilio number so site teams can call in. Reuse `VoiceAgent`.
+4. **Evals:** script 30+ conversations, run them through `/api/chat`, and track the average quality score
    of the risks the agent creates.

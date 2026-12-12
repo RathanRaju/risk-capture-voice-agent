@@ -164,14 +164,26 @@ def create_app(agent: VoiceAgent | None = None, settings: Settings | None = None
             raise HTTPException(404, result["message"])
         return result["risk"]
 
+    @app.get("/api/early-warnings")
+    def early_warnings(status: str | None = "Open", risk_id: str | None = None, overdue_only: bool = False):
+        return service.list_early_warnings(status=status or None, risk_id=risk_id, overdue_only=overdue_only)
+
+    @app.get("/api/early-warnings/{ew_id}")
+    def early_warning(ew_id: str):
+        result = service.get_early_warning(ew_id)
+        if not result["ok"]:
+            raise HTTPException(404, result["message"])
+        return result["early_warning"]
+
     @app.get("/api/kpis")
     def kpis():
         return service.kpis()
 
     @app.get("/api/export/{table}.csv")
     def export(table: str):
-        if table not in ("risks", "mitigations", "history"):
-            raise HTTPException(404, "Use risks, mitigations or history.")
+        allowed = ("risks", "mitigations", "early_warnings", "history", "early_warning_history")
+        if table not in allowed:
+            raise HTTPException(404, f"Use one of: {', '.join(allowed)}.")
         rows = service.export_rows(table)
         buf = io.StringIO()
         if rows:

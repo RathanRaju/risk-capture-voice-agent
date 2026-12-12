@@ -39,7 +39,34 @@ app. Other modules:
 - `app/quality.py`: the rubric
 - `app/similarity.py`: keyword and synonym duplicate search
 - `app/project.py`: packages, categories, people, 5×5 scales
-- `app/db.py`: schema for `risks`, `mitigations` and `risk_history`
+- `app/db.py`: schema for `risks`, `mitigations`, `early_warnings` and the two history tables
+
+### Early warning register (added 2026-12-12)
+
+`early_warnings` + `early_warning_history` in `app/db.py`, `raise_early_warning` as the seventh LLM tool,
+and a register on the dashboard at `/api/early-warnings`.
+
+- **The agent records, it does not advise.** `raise_early_warning` writes down a notification the caller
+  has agreed to give. It must never say whether a warning is required, what it entitles anyone to, or
+  whether something is a compensation event. The prompt rule and the `contract-advice-request` eval
+  both guard this; keep them in step if you touch either.
+- The four matters in `early_warning_matters` (project.json) are NEC4 ECC clause 15.1: increase the
+  total of the Prices, delay Completion, delay meeting a Key Date, impair the performance of the works
+  in use. `_resolve_ew_effects` maps loose caller wording onto them and refuses anything else, returning
+  the list so the model can retry. The agent must not invent a fifth.
+- `response_due_date` is `early_warning_response_days` (7) after the notification: **the project's own
+  target, not a contractual deadline.** Say so in any wording you add. The contract's one-week and
+  two-week timings in clause 15.2 are about issuing the register and holding the first meeting, which
+  this tool does not model.
+- `risk_id` is optional: clause 15 does not need a register entry first. When it is set, the warning is
+  written into the *risk's* history too and the `early_warning_candidate` flag follows.
+- The notified matter is deliberately not in `EW_EDITABLE_FIELDS`. A notification that has been given is
+  a record; correcting it means closing it and raising another.
+- IDs are `EW-0001`. `_next_id` now derives the offset from the prefix length: a hardcoded `SUBSTR(id, 3)`
+  reads `EW-0007` as `-0007`, which SQLite casts to -1, so the counter would never leave 0001.
+- Spoken as "early warning 7", not "E W 7" (`spoken_ew_id`).
+- The register starts **empty** on a fresh clone; there is no seed CSV. That keeps the tests able to
+  assert exact IDs, and filling it is what the first live call is for.
 
 ### LiveKit cloned voices (added 2026-12-12)
 
@@ -89,7 +116,7 @@ alongside a LiveKit key selects `TTS_PROVIDER=livekit` on its own, since you onl
 
 ## Status (as of 2026-12-12)
 
-- Built in November 2026. **77 tests pass** on Python 3.12 (27 at first commit; the evals harness and
+- Built in November 2026. **97 tests pass** on Python 3.12 (27 at first commit; the evals harness and
   LiveKitTTS added the rest). The suite needs no keys, no network and no optional dependencies: it is
   verified to pass with `livekit` blocked from importing.
 - Under git since 2026-12-05 (`main`, repo-local `user.name`/`user.email`).
@@ -134,7 +161,7 @@ alongside a LiveKit key selects `TTS_PROVIDER=livekit` on its own, since you onl
 0. **Paste an API key into `.env` and restart uvicorn.** Everything below waits on this. `OPENAI_API_KEY`
    alone gives the full voice loop (OpenAI STT + LLM + TTS); `ANTHROPIC_API_KEY` alone gives Claude for the
    LLM but needs `pip install -r requirements-local.txt` for Whisper STT and falls back to the browser voice.
-1. First live calls and prompt tuning. **The harness is built** (2026-12-12): 16 scripted conversations
+1. First live calls and prompt tuning. **The harness is built** (2026-12-12): 19 scripted conversations
    in `evals/conversations.json`, driven through `/api/chat` by `evals/run_evals.py`. It has never been
    run against a live model — only against a stub — so its first real run is also its first test.
    Loop: run, keep the report, change one thing in `app/prompts.py`, re-run with `--baseline`.
@@ -143,8 +170,9 @@ alongside a LiveKit key selects `TTS_PROVIDER=livekit` on its own, since you onl
    engine but has **never spoken a word through the real LiveKit API**, so the first live call is
    also its first real test. Check the WAV plays in the browser and listen for the sample rate
    being wrong (chipmunk or slow-motion speech means the frame rate is not what we assumed).
-3. NEC early warning register: an `early_warnings` table, a `raise_early_warning` tool, deadlines, and
-   links to risks.
+3. ~~NEC early warning register.~~ **Done 2026-12-12** (see above). Not yet exercised by a live model:
+   three eval conversations cover it (`early-warning-raised`, `early-warning-declined`,
+   `early-warning-no-register-entry`) and have only ever run against a stub.
 4. Embeddings for duplicate search. Compare against the keyword matcher on labelled duplicate pairs and
    write up the results.
 5. Power BI report on the CSV exports, and later a Microsoft Fabric Lakehouse.

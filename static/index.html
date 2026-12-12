@@ -63,7 +63,7 @@
   .hint { color: var(--muted); font-size: 12.5px; margin-top: 10px; }
   kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 
-  .kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(124px, 1fr)); gap: 8px; }
   @media (max-width: 700px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; min-width: 0; }
   .kpi .v { font-size: 22px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
@@ -156,6 +156,17 @@
       </h2>
       <div class="tablewrap" id="register"><div class="empty">Loading…</div></div>
       <div class="exports">Power BI exports: <a href="/api/export/risks.csv">risks.csv</a> · <a href="/api/export/mitigations.csv">mitigations.csv</a> · <a href="/api/export/history.csv">history.csv</a></div>
+    </section>
+
+    <section class="card">
+      <h2>Early warning register
+        <span class="filters">
+          <label><input type="checkbox" id="ewClosed"> Include closed</label>
+        </span>
+      </h2>
+      <div class="tablewrap" id="earlyWarnings"><div class="empty">Loading…</div></div>
+      <div class="exports">Given to the Project Manager under the contract. Export:
+        <a href="/api/export/early_warnings.csv">early_warnings.csv</a></div>
     </section>
   </div>
 </main>
@@ -352,7 +363,9 @@ async function loadKpis() {
     const k = await api("/api/kpis");
     const tiles = [
       [k.open_risks, "Open risks"], [k.red_risks, "Red risks"], [k.avg_quality, "Avg quality /100"],
-      [k.pct_good_quality + "%", "Good quality"], [k.overdue_actions, "Overdue actions"], [gbp(k.expected_cost_gbp), "Expected cost exposure"],
+      [k.pct_good_quality + "%", "Good quality"], [k.overdue_actions, "Overdue actions"],
+      [k.early_warnings_open, k.early_warnings_overdue ? `Early warnings (${k.early_warnings_overdue} overdue)` : "Early warnings open"],
+      [gbp(k.expected_cost_gbp), "Expected cost exposure"],
     ];
     $("kpis").innerHTML = tiles.map(([v, l]) => `<div class="kpi"><div class="v">${esc(v)}</div><div class="l">${esc(l)}</div></div>`).join("");
   } catch (e) { /* ignore */ }
@@ -361,6 +374,8 @@ async function loadKpis() {
 function detailHtml(r) {
   const mits = (r.mitigations || []).map(m =>
     `<li>${esc(m.action)} <span class="muted">· ${esc(m.owner || "no owner")} · due ${esc(m.due_date || "no date")} · ${esc(m.status)}</span>${m.overdue ? ' <span class="overdue">overdue</span>' : ""}</li>`).join("");
+  const ews = (r.early_warnings || []).map(e =>
+    `<li>${esc(e.ew_id)} · given ${esc(e.notified_date)} to ${esc(e.notified_to || "—")} · ${esc(e.status)}${e.overdue ? ' <span class="overdue">response overdue</span>' : ""}</li>`).join("");
   const missing = (r.quality_missing || []).map(t => `<li>${esc(t)}</li>`).join("");
   const hist = (r.history || []).slice(0, 4).map(h =>
     `<li>${esc(h.changed_at.slice(0, 16).replace("T", " "))} · ${esc(h.changed_by || "system")} · ${esc(h.field)}${h.new_value ? ": " + esc(h.old_value ?? "") + " → " + esc(h.new_value) : ""}${h.note ? " (" + esc(h.note) + ")" : ""}</li>`).join("");
@@ -368,6 +383,7 @@ function detailHtml(r) {
     <p>${esc(r.summary || r.title)}</p>
     <p class="muted">${esc(r.package_name)} · ${esc(r.category || "no category")} · raised by ${esc(r.raised_by || "unknown")} on ${esc(r.raised_date)} · proximity ${esc(r.proximity_date || "not set")}${r.early_warning_candidate ? ' · <b>early warning flag</b>' : ""}</p>
     <b>Mitigations</b><ul>${mits || '<li class="muted">None</li>'}</ul>
+    ${ews ? `<b>Early warnings</b><ul>${ews}</ul>` : ""}
     ${missing ? `<b>To improve quality</b><ul>${missing}</ul>` : ""}
     ${hist ? `<b>Recent changes</b><ul>${hist}</ul>` : ""}
   </td>`;
@@ -394,13 +410,31 @@ async function loadRegister() {
     document.querySelectorAll("tr.row").forEach(tr => tr.onclick = () => { openRow = openRow === tr.dataset.id ? null : tr.dataset.id; loadRegister(); });
   } catch (e) { $("register").innerHTML = `<div class="empty">Could not load the register: ${esc(e.message)}</div>`; }
 }
-function refresh() { loadKpis(); loadRegister(); }
+async function loadEarlyWarnings() {
+  const q = new URLSearchParams();
+  if ($("ewClosed").checked) q.set("status", "");
+  try {
+    const rows = await api("/api/early-warnings?" + q.toString());
+    if (!rows.length) { $("earlyWarnings").innerHTML = `<div class="empty">No early warnings given yet.</div>`; return; }
+    $("earlyWarnings").innerHTML = `<table><thead><tr><th>ID</th><th>Matter</th><th>Risk</th><th>Given to</th><th>Response due</th><th>Status</th></tr></thead><tbody>` +
+      rows.map(e => `<tr><td class="id">${esc(e.ew_id)}</td><td>${esc(e.matter)}` +
+        `${e.effects && e.effects.length ? `<div class="muted">could ${esc(e.effects.join("; could "))}</div>` : ""}</td>` +
+        `<td>${e.risk_id ? esc(e.risk_id) : '<span class="muted">not on register</span>'}</td>` +
+        `<td>${esc(e.notified_to || "—")}</td>` +
+        `<td class="muted">${esc(e.response_due_date || "—")}${e.overdue ? ' <span class="overdue">overdue</span>' : ""}</td>` +
+        `<td><span class="chip ${e.status === "Open" ? "Amber" : "None"}">${esc(e.status)}</span></td></tr>`).join("") +
+      `</tbody></table>`;
+  } catch (e) { $("earlyWarnings").innerHTML = `<div class="empty">Could not load early warnings: ${esc(e.message)}</div>`; }
+}
+
+function refresh() { loadKpis(); loadRegister(); loadEarlyWarnings(); }
 
 $("callBtn").onclick = () => (sessionId ? endCall() : startCall());
 $("mic").onclick = toggleRecording;
 $("typeForm").onsubmit = (e) => { e.preventDefault(); const t = $("typeInput").value; $("typeInput").value = ""; sendText(t); };
 $("pkgFilter").onchange = loadRegister;
 $("voiceOnly").onchange = loadRegister;
+$("ewClosed").onchange = loadEarlyWarnings;
 document.addEventListener("keydown", (e) => {
   const tag = document.activeElement?.tagName;
   if (e.code === "Space" && !e.repeat && !["INPUT", "BUTTON", "SELECT"].includes(tag) && sessionId) { e.preventDefault(); toggleRecording(); }

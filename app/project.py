@@ -24,6 +24,11 @@ class Project:
         self.quality_fair = config["quality_thresholds"]["fair"]
         self.likelihood_midpoints = {int(k): float(v) for k, v in config.get("likelihood_midpoints", {}).items()}
         self.early_warning_window_days = int(config.get("early_warning_window_days", 28))
+        # NEC4 ECC clause 15.1: the four matters an early warning is given for. Held as data so the
+        # wording can follow the contract in use; the agent reads them out, it does not interpret them.
+        self.early_warning_matters = list(config.get("early_warning_matters", []))
+        self.early_warning_response_days = int(config.get("early_warning_response_days", 7))
+        self.early_warning_notify_role = config.get("early_warning_notify_role", "Project Manager")
 
     @classmethod
     def load(cls, path: str | Path) -> "Project":

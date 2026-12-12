@@ -161,3 +161,62 @@ def test_a_failing_tts_does_not_break_the_call(tmp_path):
                                          "speak": True}).json()
     assert out["reply"]
     assert out["audio_b64"] is None
+
+
+# -- early warning register ------------------------------------------------------
+
+def _service(tmp_path):
+    return RiskService(tmp_path / "ew.db", Project.load(ROOT / "data" / "project.json"),
+                       seed_dir=ROOT / "data", now_fn=lambda: NOW)
+
+
+def test_early_warning_routes_and_export(tmp_path):
+    service = _service(tmp_path)
+    client = TestClient(create_app(agent=VoiceAgent(service, ScriptedLLM(), FakeSTT([]), BrowserTTS()),
+                                   settings=load_settings()))
+
+    assert client.get("/api/early-warnings").json() == []
+
+    service.raise_early_warning(
+        matter="The Carr Brook culvert survey has slipped so the flood design will not be signed off",
+        raised_by="Olivia", risk_id="R-0035", effects=["delay Completion"])
+
+    listed = client.get("/api/early-warnings").json()
+    assert [e["ew_id"] for e in listed] == ["EW-0001"]
+    assert listed[0]["risk_id"] == "R-0035"
+
+    assert client.get("/api/early-warnings/EW-0001").json()["matter"].startswith("The Carr Brook")
+    assert client.get("/api/early-warnings/1").status_code == 200, "loose ids are fine on the API too"
+    assert client.get("/api/early-warnings/EW-0099").status_code == 404
+
+    assert client.get("/api/early-warnings?risk_id=R-0001").json() == []
+    assert client.get("/api/early-warnings?overdue_only=true").json() == []
+
+    csv_body = client.get("/api/export/early_warnings.csv").text
+    assert csv_body.splitlines()[0].startswith("ew_id,risk_id,matter")
+    assert "EW-0001" in csv_body
+    assert client.get("/api/export/early_warning_history.csv").status_code == 200
+    assert client.get("/api/export/nonsense.csv").status_code == 404
+
+    kpis = client.get("/api/kpis").json()
+    assert kpis["early_warnings_open"] == 1 and kpis["early_warnings_overdue"] == 0
+
+
+def test_raise_early_warning_through_the_tool_layer(tmp_path):
+    """The dispatcher filters arguments by the declared schema, so the list must survive."""
+    from app.tools import ToolExecutor
+
+    service = _service(tmp_path)
+    run = ToolExecutor(service)
+    out = run("raise_early_warning", {
+        "matter": "The route operator may cancel the down line access on the 22nd of November",
+        "raised_by": "Fatima", "risk_id": "R-0019",
+        "effects": ["delay meeting a Key Date"],
+        "nonsense_arg": "should be dropped",
+    })
+    assert out["ok"], out
+    assert out["early_warning"]["effects"] == ["delay meeting a Key Date"]
+    assert out["early_warning"]["risk_id"] == "R-0019"
+
+    bad = run("raise_early_warning", {"matter": "too short", "raised_by": "Fatima"})
+    assert bad["ok"] is False and bad["error"] == "missing_matter"

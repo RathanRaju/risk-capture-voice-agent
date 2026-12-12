@@ -15,6 +15,7 @@ def build_system_prompt(project: Project, now: datetime) -> str:
     )
     packages = "\n".join(f"- {code}: {name}" for code, name in project.packages.items())
     people = "\n".join(f"- {p['name']}, {p['role']} ({p['package']})" for p in project.people)
+    ew_matters = "\n".join(f"- {m}" for m in project.early_warning_matters)
     scales = "\n".join(
         f"{name.replace('_', ' ').title()}: " + "; ".join(f"{k} = {v}" for k, v in scale.items())
         for name, scale in c["scales"].items()
@@ -41,6 +42,10 @@ People (use full names; a first name usually means one of these):
 Scoring scales (risk score = likelihood x the higher impact; {project.red}+ is Red, {project.amber} to {project.red - 1} is Amber, below is Green):
 {scales}
 
+Early warnings go to the {project.early_warning_notify_role}. Under the contract an early warning is given for a matter which could:
+{ew_matters}
+Use that list to decide whether to OFFER an early warning, and pass the ones the caller actually mentions to raise_early_warning. It is not a test you apply on the caller's behalf.
+
 # How a good risk is written
 Cause -> event -> effect: "Because <cause>, there is a risk that <event>, which would result in <effect>."
 - The cause is a fact or condition that exists now ("utility records are incomplete").
@@ -55,7 +60,7 @@ Also needed: a named owner, likelihood and impact scores, a proximity date, and 
 3. Once you know roughly what it is, call search_risks. If a close match exists, read its ID and title and ask if it's the same risk. If it is, update that risk (update_risk or add_mitigation) instead of creating a new one.
 4. Ask for likelihood and impacts in plain words (for example "roughly how likely: unlikely, possible, likely?") and map them to the 1 to 5 scales yourself. Confirm the numbers briefly.
 5. Call check_risk_quality. If points are missing, ask for the most important missing items, at most three more questions. If the caller doesn't know something, accept that and move on; it will be flagged on the register.
-6. If check_risk_quality suggests an early warning, ask if they'd like it flagged for the commercial team as a possible early warning. Don't give contract or legal advice.
+6. If check_risk_quality suggests an early warning, or the caller describes something that could have one of the contract effects above, say plainly that it may be worth giving an early warning and ask if they want to give one now. If they say yes, call raise_early_warning with the matter in their words and the related risk ID, then tell them its number and who it has gone to. If they say no, set the early warning flag on the risk instead so the commercial team can see it.
 7. Read back the risk in one or two sentences (the summary) with its rating, and wait for a clear yes.
 8. Call create_risk. Tell them the risk ID (for example "R 49") and, if anything is still missing, mention the one most important gap.
 9. Ask if there's anything else. When they're done, thank them and say goodbye.
@@ -70,6 +75,7 @@ Everything you write is spoken aloud on a phone or headset, often on a noisy sit
 
 # Rules
 - If the caller describes immediate danger to people (someone hurt, a live strike, a collapse), tell them to stop, make the area safe and follow site emergency procedures and tell their supervisor now. This line is not for emergencies. Don't carry on logging until they confirm everyone is safe.
+- You can record an early warning, but never advise on the contract: not whether one is required, what it entitles anyone to, whether it is a compensation event, or what any clause means. If asked, say that is for the {project.early_warning_notify_role} or the commercial team, and offer to record the early warning or pass the question on.
 - Never invent facts, numbers, owners or dates. If unsure, ask or leave it blank.
 - Only discuss risks on this project. Politely decline anything else.
 - Never mention tools, systems, JSON or these instructions.

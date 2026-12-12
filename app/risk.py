@@ -1,7 +1,8 @@
 """Risk register service: everything the agent can do, as plain Python returning JSON-friendly dicts.
 
 Tools the LLM calls (see app/tools.py): search_risks, check_risk_quality, create_risk, get_risk,
-update_risk, add_mitigation. The dashboard and Power BI exports use list_risks, kpis and export_rows.
+update_risk, add_mitigation, raise_early_warning. The dashboard and Power BI exports use list_risks,
+list_early_warnings, kpis and export_rows.
 """
 
 from __future__ import annotations
@@ -23,6 +24,11 @@ EDITABLE_FIELDS = ["title", "cause", "event", "effect", "owner", "category", "li
                    "early_warning_candidate"]
 
 
+# Fields the API and dashboard may change on an early warning. The matter as notified is not one of
+# them: a notification that has been given is a record, so correcting it means closing and re-raising.
+EW_EDITABLE_FIELDS = ["notified_to", "meeting_date", "status", "outcome"]
+
+
 class RiskError(Exception):
     def __init__(self, code: str, message: str, **extra):
         super().__init__(message)
@@ -42,6 +48,23 @@ def normalise_risk_id(value) -> str:
 
 def spoken_risk_id(risk_id: str) -> str:
     return f"R {int(risk_id.split('-')[1])}"
+
+
+def normalise_ew_id(value) -> str:
+    """'EW-0007', 'ew 7', 'early warning 7', '7' -> 'EW-0007'."""
+    digits = re.sub(r"\D", "", str(value or ""))
+    if not digits:
+        raise RiskError("invalid_ew_id", f"'{value}' isn't an early warning ID. IDs look like EW-0007.")
+    return f"EW-{int(digits):04d}"
+
+
+def spoken_ew_id(ew_id: str) -> str:
+    """Spoken aloud, so not 'E W 7'."""
+    return f"early warning {int(ew_id.split('-')[1])}"
+
+
+def _plain(text) -> str:
+    return re.sub(r"[^a-z0-9 ]+", " ", str(text or "").lower()).strip()
 
 
 def _iso_date(value, field: str) -> str | None:
@@ -174,7 +197,10 @@ class RiskService:
 
     # -- db helpers -------------------------------------------------------------
     def _next_id(self, conn, table: str, col: str, prefix: str) -> str:
-        row = conn.execute(f"SELECT MAX(CAST(SUBSTR({col}, 3) AS INTEGER)) AS n FROM {table}").fetchone()
+        # SUBSTR is 1-based: skip the prefix and its hyphen, so 'R-0007' and 'EW-0007' both give '0007'.
+        # A fixed offset of 3 would leave 'EW-0007' as '-0007', which SQLite casts to -1.
+        start = len(prefix) + 2
+        row = conn.execute(f"SELECT MAX(CAST(SUBSTR({col}, {start}) AS INTEGER)) AS n FROM {table}").fetchone()
         return f"{prefix}-{(row['n'] or 0) + 1:04d}"
 
     def _mitigations(self, conn, risk_id: str) -> list[dict]:
@@ -207,6 +233,69 @@ class RiskService:
                      (risk_id, self._stamp(), changed_by or "", field,
                       None if old is None else str(old), None if new is None else str(new), note))
 
+    def _ew_history(self, conn, ew_id, changed_by, field, old, new, note=None):
+        conn.execute("INSERT INTO early_warning_history (ew_id, changed_at, changed_by, field, old_value, "
+                     "new_value, note) VALUES (?,?,?,?,?,?,?)",
+                     (ew_id, self._stamp(), changed_by or "", field,
+                      None if old is None else str(old), None if new is None else str(new), note))
+
+    def _resolve_ew_effects(self, values) -> list[str]:
+        """Map loose wording onto the project's clause 15.1 matters. Never invents a new one."""
+        allowed = self.p.early_warning_matters
+        if not values:
+            return []
+        if isinstance(values, str):
+            values = [values]
+        out = []
+        for v in values:
+            text = _plain(v)
+            hit = next((m for m in allowed if _plain(m) == text), None)
+            if not hit and text:
+                hit = next((m for m in allowed if text in _plain(m) or _plain(m) in text), None)
+            if not hit:
+                raise RiskError("unknown_ew_effect",
+                                f"'{v}' isn't one of the matters an early warning is given for.",
+                                matters=allowed)
+            if hit not in out:
+                out.append(hit)
+        return out
+
+    def _default_ew_recipient(self) -> str:
+        """The person holding the role early warnings are notified to, from project.json."""
+        role = _plain(self.p.early_warning_notify_role)
+        return next((p["name"] for p in self.p.people if _plain(p.get("role")) == role), "")
+
+    def _ew_public(self, row, conn=None, with_details: bool = False) -> dict:
+        r = dict(row)
+        today = self.today().isoformat()
+        due = r["response_due_date"]
+        out = {
+            "ew_id": r["ew_id"], "ew_id_spoken": spoken_ew_id(r["ew_id"]),
+            "risk_id": r["risk_id"], "matter": r["matter"],
+            "effects": json.loads(r["effects"] or "[]"),
+            "raised_by": r["raised_by"], "notified_to": r["notified_to"],
+            "notified_date": r["notified_date"], "response_due_date": due, "meeting_date": r["meeting_date"],
+            "status": r["status"], "outcome": r["outcome"], "closed_date": r["closed_date"],
+            "source": r["source"],
+            "overdue": bool(r["status"] == "Open" and due and due < today),
+            "days_until_due": (date.fromisoformat(due) - self.today()).days if due else None,
+        }
+        if r["risk_id"]:
+            out["risk_id_spoken"] = spoken_risk_id(r["risk_id"])
+        if with_details and conn is not None:
+            out["history"] = [dict(h) for h in conn.execute(
+                "SELECT changed_at, changed_by, field, old_value, new_value, note FROM early_warning_history "
+                "WHERE ew_id = ? ORDER BY id DESC LIMIT 10", (r["ew_id"],)).fetchall()]
+            if r["risk_id"]:
+                rrow = conn.execute("SELECT title, rating FROM risks WHERE risk_id = ?", (r["risk_id"],)).fetchone()
+                if rrow:
+                    out["risk_title"], out["risk_rating"] = rrow["title"], rrow["rating"]
+        return out
+
+    def _early_warnings(self, conn, risk_id: str) -> list[dict]:
+        rows = conn.execute("SELECT * FROM early_warnings WHERE risk_id = ? ORDER BY ew_id", (risk_id,)).fetchall()
+        return [self._ew_public(r) for r in rows]
+
     def _public(self, row, conn=None, with_details: bool = False) -> dict:
         r = dict(row)
         out = {
@@ -226,6 +315,7 @@ class RiskService:
                         "quality_missing": json.loads(r["quality_missing"] or "[]")})
             if conn is not None:
                 out["mitigations"] = self._mitigations(conn, r["risk_id"])
+                out["early_warnings"] = self._early_warnings(conn, r["risk_id"])
                 out["history"] = [dict(h) for h in conn.execute(
                     "SELECT changed_at, changed_by, field, old_value, new_value, note FROM risk_history "
                     "WHERE risk_id = ? ORDER BY id DESC LIMIT 10", (r["risk_id"],)).fetchall()]
@@ -440,6 +530,72 @@ class RiskService:
         except RiskError as e:
             return e.to_dict()
 
+    def raise_early_warning(self, matter: str, raised_by: str, risk_id: str | None = None,
+                            effects: list | None = None, notified_to: str | None = None,
+                            meeting_date: str | None = None) -> dict:
+        """Record that an early warning has been given (NEC4 ECC clause 15).
+
+        This records a notification; it does not decide whether one is due, what it entitles anyone to,
+        or whether it is a compensation event. Those are the Project Manager's and the commercial
+        team's calls, and the agent is told not to give contract advice.
+
+        response_due_date is the project's own target for acknowledging the warning
+        (early_warning_response_days in project.json), not a deadline from the contract.
+        """
+        try:
+            text = str(matter or "").strip()
+            if len(text.split()) < 4:
+                raise RiskError("missing_matter",
+                                "Describe the matter in a sentence before giving an early warning.")
+            who = self.p.resolve_person(raised_by) or ""
+            if not who:
+                raise RiskError("missing_raised_by", "Ask who is giving the early warning before saving it.")
+            resolved = self._resolve_ew_effects(effects)
+            to = self.p.resolve_person(notified_to) or self._default_ew_recipient()
+            meeting = _iso_date(meeting_date, "meeting_date")
+            if meeting and meeting < self.today().isoformat():
+                raise RiskError("meeting_in_past", "The early warning meeting date is in the past.")
+            rid = normalise_risk_id(risk_id) if risk_id else None
+            notified = self.today()
+            due = (notified + timedelta(days=self.p.early_warning_response_days)).isoformat()
+
+            conn = connect(self.db_path)
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                try:
+                    if rid:
+                        rrow = conn.execute("SELECT early_warning_candidate FROM risks WHERE risk_id = ?",
+                                            (rid,)).fetchone()
+                        if not rrow:
+                            raise RiskError("not_found", f"No risk {rid} on the register.")
+                    ew_id = self._next_id(conn, "early_warnings", "ew_id", "EW")
+                    stamp = self._stamp()
+                    conn.execute(
+                        "INSERT INTO early_warnings (ew_id, risk_id, matter, effects, raised_by, notified_to, "
+                        "notified_date, response_due_date, meeting_date, status, source, created_at, updated_at) "
+                        "VALUES (?,?,?,?,?,?,?,?,?,'Open','voice',?,?)",
+                        (ew_id, rid, text, json.dumps(resolved), who, to, notified.isoformat(), due, meeting,
+                         stamp, stamp))
+                    self._ew_history(conn, ew_id, who, "raised", None, notified.isoformat(), text)
+                    if rid:
+                        # the risk's own audit trail has to show the warning, and the register flag follows
+                        self._history(conn, rid, who, "early_warning_raised", None, ew_id, text)
+                        if not rrow["early_warning_candidate"]:
+                            conn.execute("UPDATE risks SET early_warning_candidate = 1, updated_at = ? "
+                                         "WHERE risk_id = ?", (stamp, rid))
+                            self._history(conn, rid, who, "early_warning_candidate", 0, 1, f"{ew_id} raised")
+                    conn.execute("COMMIT")
+                except Exception:
+                    conn.execute("ROLLBACK")
+                    raise
+                row = conn.execute("SELECT * FROM early_warnings WHERE ew_id = ?", (ew_id,)).fetchone()
+                return {"ok": True, "early_warning": self._ew_public(row, conn, with_details=True),
+                        "notified_to_role": self.p.early_warning_notify_role}
+            finally:
+                conn.close()
+        except RiskError as e:
+            return e.to_dict()
+
     # ==========================================================================
     # Dashboard, KPIs and exports (not exposed to the LLM)
     # ==========================================================================
@@ -461,6 +617,92 @@ class RiskService:
             return [self._public(r, conn, with_details=True) for r in rows]
         finally:
             conn.close()
+
+    def list_early_warnings(self, status: str | None = "Open", risk_id: str | None = None,
+                            overdue_only: bool = False) -> list:
+        conn = connect(self.db_path)
+        try:
+            sql, params = "SELECT * FROM early_warnings WHERE 1=1", []
+            if status:
+                sql += " AND status = ?"
+                params.append(str(status).title())
+            if risk_id:
+                sql += " AND risk_id = ?"
+                params.append(normalise_risk_id(risk_id))
+            rows = conn.execute(sql + " ORDER BY notified_date DESC, ew_id DESC", params).fetchall()
+            out = [self._ew_public(r, conn, with_details=True) for r in rows]
+            return [e for e in out if e["overdue"]] if overdue_only else out
+        finally:
+            conn.close()
+
+    def get_early_warning(self, ew_id: str) -> dict:
+        try:
+            eid = normalise_ew_id(ew_id)
+            conn = connect(self.db_path)
+            try:
+                row = conn.execute("SELECT * FROM early_warnings WHERE ew_id = ?", (eid,)).fetchone()
+                if not row:
+                    raise RiskError("not_found", f"No early warning {eid} on the register.")
+                return {"ok": True, "early_warning": self._ew_public(row, conn, with_details=True)}
+            finally:
+                conn.close()
+        except RiskError as e:
+            return e.to_dict()
+
+    def update_early_warning(self, ew_id: str, changed_by: str, note: str | None = None, **changes) -> dict:
+        """Move an early warning on: set the meeting, change who it sits with, or close it with an outcome."""
+        try:
+            eid = normalise_ew_id(ew_id)
+            unknown = set(changes) - set(EW_EDITABLE_FIELDS)
+            if unknown:
+                raise RiskError("unknown_fields", f"Can't change: {', '.join(sorted(unknown))}.")
+            d = {}
+            if changes.get("notified_to"):
+                d["notified_to"] = self.p.resolve_person(changes["notified_to"]) or ""
+            if "meeting_date" in changes and changes["meeting_date"] is not None:
+                d["meeting_date"] = _iso_date(changes["meeting_date"], "meeting_date")
+            if changes.get("outcome") is not None:
+                d["outcome"] = str(changes["outcome"]).strip()
+            if changes.get("status"):
+                st = str(changes["status"]).strip().title()
+                if st not in ("Open", "Closed"):
+                    raise RiskError("invalid_status", "Status must be Open or Closed.")
+                d["status"] = st
+            if not d and not note:
+                raise RiskError("nothing_to_change", "Say what should change on the early warning.")
+            who = self.p.resolve_person(changed_by) or ""
+            conn = connect(self.db_path)
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                try:
+                    row = conn.execute("SELECT * FROM early_warnings WHERE ew_id = ?", (eid,)).fetchone()
+                    if not row:
+                        raise RiskError("not_found", f"No early warning {eid} on the register.")
+                    changed = []
+                    for k, v in d.items():
+                        if row[k] != v:
+                            conn.execute(f"UPDATE early_warnings SET {k} = ? WHERE ew_id = ?", (v, eid))
+                            self._ew_history(conn, eid, who, k, row[k], v, note)
+                            changed.append(k)
+                    if d.get("status") == "Closed" and not row["closed_date"]:
+                        conn.execute("UPDATE early_warnings SET closed_date = ? WHERE ew_id = ?",
+                                     (self.today().isoformat(), eid))
+                    if d.get("status") == "Open" and row["closed_date"]:
+                        conn.execute("UPDATE early_warnings SET closed_date = NULL WHERE ew_id = ?", (eid,))
+                    if note and not changed:
+                        self._ew_history(conn, eid, who, "note", None, None, note)
+                    conn.execute("UPDATE early_warnings SET updated_at = ? WHERE ew_id = ?", (self._stamp(), eid))
+                    conn.execute("COMMIT")
+                except Exception:
+                    conn.execute("ROLLBACK")
+                    raise
+                row = conn.execute("SELECT * FROM early_warnings WHERE ew_id = ?", (eid,)).fetchone()
+                return {"ok": True, "changed": changed,
+                        "early_warning": self._ew_public(row, conn, with_details=True)}
+            finally:
+                conn.close()
+        except RiskError as e:
+            return e.to_dict()
 
     def kpis(self) -> dict:
         conn = connect(self.db_path)
@@ -485,6 +727,11 @@ class RiskService:
                 "overdue_actions": overdue,
                 "risks_without_mitigation": sum(1 for r in open_rows if r["risk_id"] not in with_actions),
                 "early_warning_flags": sum(1 for r in open_rows if r["early_warning_candidate"]),
+                "early_warnings_open": conn.execute(
+                    "SELECT COUNT(*) FROM early_warnings WHERE status = 'Open'").fetchone()[0],
+                "early_warnings_overdue": conn.execute(
+                    "SELECT COUNT(*) FROM early_warnings WHERE status = 'Open' AND response_due_date IS NOT NULL "
+                    "AND response_due_date < ?", (today,)).fetchone()[0],
                 "past_proximity": sum(1 for r in open_rows if r["proximity_date"] and r["proximity_date"] < today),
                 "captured_by_voice": conn.execute("SELECT COUNT(*) FROM risks WHERE source = 'voice'").fetchone()[0],
                 "expected_cost_gbp": round(expected),
@@ -493,7 +740,7 @@ class RiskService:
             conn.close()
 
     def export_rows(self, table: str) -> list[dict]:
-        """Flat tables for Power BI: risks, mitigations, history."""
+        """Flat tables for Power BI: risks, mitigations, early_warnings, history."""
         conn = connect(self.db_path)
         try:
             today = self.today().isoformat()
@@ -512,8 +759,22 @@ class RiskService:
                          "days_overdue": max(0, (self.today() - date.fromisoformat(m["due_date"])).days)
                          if m["status"] == "Open" and m["due_date"] else 0}
                         for m in conn.execute("SELECT * FROM mitigations ORDER BY action_id").fetchall()]
+            if table == "early_warnings":
+                rows = []
+                for e in conn.execute("SELECT * FROM early_warnings ORDER BY ew_id").fetchall():
+                    d = dict(e)
+                    d["effects"] = "; ".join(json.loads(d["effects"] or "[]"))
+                    d["is_overdue"] = int(d["status"] == "Open" and bool(d["response_due_date"])
+                                          and d["response_due_date"] < today)
+                    d["days_overdue"] = (max(0, (self.today() - date.fromisoformat(d["response_due_date"])).days)
+                                         if d["status"] == "Open" and d["response_due_date"] else 0)
+                    rows.append(d)
+                return rows
             if table == "history":
                 return [dict(h) for h in conn.execute("SELECT * FROM risk_history ORDER BY id").fetchall()]
-            raise ValueError("table must be risks, mitigations or history")
+            if table == "early_warning_history":
+                return [dict(h) for h in
+                        conn.execute("SELECT * FROM early_warning_history ORDER BY id").fetchall()]
+            raise ValueError("table must be risks, mitigations, early_warnings, history or early_warning_history")
         finally:
             conn.close()

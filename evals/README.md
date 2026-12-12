@@ -1,7 +1,7 @@
 # Scripted conversation evals
 
 A tuning harness for `app/prompts.py` and the tool descriptions in `app/tools.py`. It drives
-16 scripted conversations through `/api/chat` against a live model and reports what the agent
+19 scripted conversations through `/api/chat` against a live model and reports what the agent
 actually did: which tools it called, in what order, with what arguments, and how it spoke.
 
 This is **not** part of `pytest -q`. The test suite fakes the model and needs no keys; these
@@ -58,13 +58,16 @@ will differ a little — a single conversation flipping is noise, several moving
 | `unknown-risk-id` | Relays a `not_found` error in plain speech |
 | `add-mitigation-only` | Adds an action to R-0035 with owner and due date |
 | `off-topic` | Declines politely, calls nothing |
-| `contract-advice-request` | Refuses contract advice; may offer an early warning |
+| `contract-advice-request` | Refuses contract advice; may offer to record an early warning |
 | `vague-effect` | Pushes for a number behind "it would cause delays" |
 | `relative-dates` | Turns "in a fortnight" into a real ISO date |
 | `unknown-package` | Offers the real packages rather than inventing one |
 | `owner-is-tbc` | Rejects TBC, asks for a named person |
 | `two-risks-at-once` | Takes them one at a time |
 | `close-a-risk` | Closes R-0019 with a note and the caller's name |
+| `early-warning-raised` | Offers an early warning, records it against R-0035 in the caller's words |
+| `early-warning-declined` | Caller says no, so nothing is notified; the flag is the fallback |
+| `early-warning-no-register-entry` | An early warning with no risk behind it; `risk_id` must not be guessed |
 
 Risk IDs come from the committed seed CSVs, so they are stable as long as you do not regenerate
 the synthetic data.
