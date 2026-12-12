@@ -10,12 +10,13 @@ import csv
 import io
 import logging
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
 from .agent import VoiceAgent
 from .config import ROOT, Settings, load_settings
+from .demo import DemoBlocked, DemoGuard
 from .llm import AnthropicLLM, OpenAILLM
 from .project import Project
 from .risk import RiskService
@@ -93,9 +94,12 @@ class ChatRequest(BaseModel):
     speak: bool = False
 
 
-def create_app(agent: VoiceAgent | None = None, settings: Settings | None = None) -> FastAPI:
+def create_app(agent: VoiceAgent | None = None, settings: Settings | None = None,
+               guard: DemoGuard | None = None) -> FastAPI:
     settings = settings or load_settings()
     agent = agent or build_agent(settings)
+    guard = guard or DemoGuard(settings.demo_access_code, settings.demo_daily_turns,
+                               settings.demo_session_turns)
     problems = _check_keys(settings)
     for p in problems:
         log.warning(p)
@@ -120,15 +124,25 @@ def create_app(agent: VoiceAgent | None = None, settings: Settings | None = None
                        "tts": getattr(agent.tts, "model", None)},
             "packages": agent.project.packages,
             "problems": problems,
+            "demo": guard.status(),
         }
 
     # -- the call ---------------------------------------------------------------
+    # These three reach a model, so they are the only ones the demo gate applies to.
+    def _allow(request: Request, session_id: str = "") -> None:
+        try:
+            guard.consume(session_id, request.headers.get("X-Demo-Code", ""))
+        except DemoBlocked as e:
+            raise HTTPException(e.status_code, e.message) from None
+
     @app.post("/api/session")
-    def start_session(req: StartRequest | None = None):
+    def start_session(request: Request, req: StartRequest | None = None):
+        _allow(request)
         return agent.start_session(speak=(req.speak if req else True))
 
     @app.post("/api/voice")
-    def voice(session_id: str = Form(...), audio: UploadFile = File(...)):
+    def voice(request: Request, session_id: str = Form(...), audio: UploadFile = File(...)):
+        _allow(request, session_id)
         data = audio.file.read(MAX_AUDIO_BYTES + 1)
         if len(data) > MAX_AUDIO_BYTES:
             raise HTTPException(413, "Recording too long.")
@@ -144,7 +158,8 @@ def create_app(agent: VoiceAgent | None = None, settings: Settings | None = None
             raise HTTPException(500, f"{type(e).__name__}: {e}") from None
 
     @app.post("/api/chat")
-    def chat(req: ChatRequest):
+    def chat(request: Request, req: ChatRequest):
+        _allow(request, req.session_id)
         if not req.text.strip():
             raise HTTPException(400, "Empty message.")
         try:

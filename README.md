@@ -104,6 +104,48 @@ Risk score = likelihood × the higher of cost and time impact, on a 5×5 matrix.
 14 is Amber, and below 8 is Green. You can change the scales, thresholds, packages and people in
 `data/project.json`.
 
+## Hosting it
+
+Deployed free on [Render](https://render.com) from `render.yaml`. Two things make that safe and
+cheap, and they are worth understanding before you copy it.
+
+**Every spoken turn spends the owner's API credit.** So the three routes that reach a model
+(`/api/session`, `/api/chat`, `/api/voice`) are gated, and nothing else is. The register, the early
+warning register, the KPIs and the CSV exports stay open to everyone, because serving those costs
+nothing — someone without the code still sees the whole project.
+
+| Variable | What it does |
+| --- | --- |
+| `DEMO_ACCESS_CODE` | Needed to talk to the agent. Keeps crawlers out; not a secret once it is on your CV |
+| `DEMO_DAILY_TURNS` | Hard cap for everyone per day, UTC. **This is what protects the bill** |
+| `DEMO_SESSION_TURNS` | Cap per call, so one visitor cannot eat the day |
+
+Set the caps even if you skip the code. A code shared publicly is public; the caps still hold, and a
+wrong code is rejected before anything is counted, so guessing costs nothing. When the budget runs
+out the agent stops and the register stays up, with the reason on screen.
+
+**Free tier trade-offs.** Free Render web services have no persistent disk and spin down after about
+15 minutes idle, taking roughly a minute to wake. Neither hurts much here: `RiskService` reseeds from
+the committed CSVs whenever the database is empty, so a cold start gives a clean register rather than
+an empty one. You lose risks captured by voice since the last restart. Move to a paid instance with a
+disk when that starts to matter.
+
+### Deploying
+
+1. Push to GitHub (already done if you cloned this).
+2. In Render, **New → Blueprint**, point it at the repo. It reads `render.yaml`.
+3. Render prompts for the two values marked `sync: false`: `OPENAI_API_KEY` and `DEMO_ACCESS_CODE`.
+   Enter them there. They are never committed.
+4. Wait for the first build, then open the URL. The page asks for the code the first time you press
+   **Start call** and keeps it for the tab.
+
+`.python-version` pins 3.12. Do not remove it: Render now defaults new services to 3.14, which this
+project has never been tested on.
+
+The microphone needs HTTPS, which Render provides. That is also why you cannot demo the voice loop by
+sharing a plain `http://` address of your laptop — browsers only allow microphone access on a secure
+origin (`localhost` excepted).
+
 ## Early warning register
 
 Beyond scoring risks, the agent can record an NEC early warning. If the caller describes something that

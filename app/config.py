@@ -48,6 +48,10 @@ class Settings:
     livekit_voice_id: str
     livekit_sample_rate: int
 
+    demo_access_code: str
+    demo_daily_turns: int
+    demo_session_turns: int
+
     @property
     def has_openai(self) -> bool:
         return bool(_env("OPENAI_API_KEY"))
@@ -93,6 +97,9 @@ def load_settings() -> Settings:
             "OPENAI_TTS_INSTRUCTIONS",
             "Speak like a calm, experienced project risk manager on a phone call. Clear, friendly, natural pace, British English.",
         ),
+        demo_access_code=_env("DEMO_ACCESS_CODE"),
+        demo_daily_turns=int(_env("DEMO_DAILY_TURNS", "0") or 0),
+        demo_session_turns=int(_env("DEMO_SESSION_TURNS", "0") or 0),
         livekit_tts_model=_env("LIVEKIT_TTS_MODEL", "cartesia/sonic-3"),
         livekit_voice_id=_env("LIVEKIT_VOICE_ID"),
         livekit_sample_rate=int(_env("LIVEKIT_SAMPLE_RATE", "24000")),

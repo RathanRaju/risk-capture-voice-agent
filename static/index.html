@@ -109,6 +109,7 @@
   <div class="badges" id="badges"></div>
 </header>
 <div class="warn" id="warn"></div>
+<div class="warn" id="demoNote" style="display:none"></div>
 
 <div class="steps">
   <div class="step" data-step="1"><b>1 · Engineer speaks</b>Mic recording</div>
@@ -181,9 +182,23 @@ const gbp = (n) => n >= 1e6 ? "£" + (n / 1e6).toFixed(1) + "m" : "£" + Math.ro
 function setSteps(list) { document.querySelectorAll(".step").forEach(el => el.classList.toggle("active", list.includes(Number(el.dataset.step)))); }
 function status(t) { $("status").textContent = t; }
 
-async function api(path, opts = {}) {
-  const res = await fetch(path, opts);
+// A public deployment gates the three routes that cost money. The code is kept for the tab
+// only (sessionStorage), never in the page or the repo.
+let demoCode = sessionStorage.getItem("riskDemoCode") || "";
+
+async function api(path, opts = {}, retried = false) {
+  const headers = Object.assign({}, opts.headers || {});
+  if (demoCode) headers["X-Demo-Code"] = demoCode;
+  const res = await fetch(path, Object.assign({}, opts, { headers }));
   const body = await res.json().catch(() => ({}));
+  if (res.status === 401 && !retried) {
+    const entered = window.prompt("This demo needs an access code to talk to the agent.\n(The register below is open to everyone.)", "");
+    if (!entered) throw new Error("An access code is needed to start a call.");
+    demoCode = entered.trim();
+    sessionStorage.setItem("riskDemoCode", demoCode);
+    return api(path, opts, true);
+  }
+  if (res.status === 401) { sessionStorage.removeItem("riskDemoCode"); demoCode = ""; }
   if (!res.ok) throw new Error(body.detail || res.statusText);
   return body;
 }
@@ -200,6 +215,16 @@ async function loadHealth() {
     $("s5").textContent = `${h.providers.tts} ${h.models.tts || ""}`;
     $("pkgFilter").innerHTML += Object.entries(h.packages).map(([c, n]) => `<option value="${c}">${esc(n)}</option>`).join("");
     if (h.problems.length) { $("warn").style.display = "block"; $("warn").textContent = "Setup: " + h.problems.join(" "); }
+    // On a public deployment, say what is left before anyone hits the wall mid-call.
+    const d = h.demo || {};
+    if (d.enabled) {
+      const bits = [];
+      if (d.turns_left_today !== null && d.turns_left_today !== undefined) bits.push(`${d.turns_left_today} of ${d.daily_turns} turns left today`);
+      if (d.session_turns) bits.push(`${d.session_turns} turns per call`);
+      if (d.code_required) bits.push("access code needed to talk to the agent");
+      $("demoNote").textContent = "Shared demo: " + bits.join(" · ") + ". The register is open to everyone.";
+      $("demoNote").style.display = "block";
+    }
   } catch (e) { $("warn").style.display = "block"; $("warn").textContent = "Server not reachable: " + e.message; }
 }
 

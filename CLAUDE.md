@@ -38,8 +38,33 @@ app. Other modules:
 
 - `app/quality.py`: the rubric
 - `app/similarity.py`: keyword and synonym duplicate search
+- `app/demo.py`: access code and spend caps for the public deployment
 - `app/project.py`: packages, categories, people, 5×5 scales
 - `app/db.py`: schema for `risks`, `mitigations`, `early_warnings` and the two history tables
+
+### Public deployment gate (added 2026-12-12)
+
+`app/demo.py` + `render.yaml`. The app is deployed free on Render as a public portfolio demo.
+
+- **Only the three routes that reach a model are gated** (`/api/session`, `/api/chat`, `/api/voice`).
+  Everything read-only stays open on purpose, so a visitor without the code still sees the register,
+  the early warnings and the exports. Keep it that way when adding routes: gate it only if it spends
+  money.
+- `DEMO_ACCESS_CODE` stops crawlers; `DEMO_DAILY_TURNS` and `DEMO_SESSION_TURNS` are what actually
+  protect the bill, because a demo code on a CV is public. The gate is off entirely unless at least
+  one of the three is set, so local behaviour is unchanged.
+- A wrong code is rejected **before** anything is counted, so guessing cannot drain the budget. There
+  is a test for this; do not move the code check inside the counting block.
+- A turn is reserved up front, not counted on success: a turn that fails halfway has still been paid
+  for.
+- Counters are in memory, per process, keyed by UTC date, and `DemoGuard` takes a `now_fn` for the
+  same reason `RiskService` does. One worker only (`--workers 1` in `render.yaml`): sessions and
+  counters both live in memory.
+- `.python-version` pins 3.12. **Render defaults new services to 3.14**, which this project has never
+  been tested on. Do not delete that file.
+- Free Render has no persistent disk and spins down after ~15 minutes. Survivable only because
+  `_seed_if_empty` reseeds from the committed CSVs, so a cold start looks like a fresh demo rather
+  than an empty one. Voice-captured risks are lost on restart.
 
 ### Early warning register (added 2026-12-12)
 
@@ -116,7 +141,7 @@ alongside a LiveKit key selects `TTS_PROVIDER=livekit` on its own, since you onl
 
 ## Status (as of 2026-12-12)
 
-- Built in November 2026. **97 tests pass** on Python 3.12 (27 at first commit; the evals harness and
+- Built in November 2026. **107 tests pass** on Python 3.12 (27 at first commit; the evals harness and
   LiveKitTTS added the rest). The suite needs no keys, no network and no optional dependencies: it is
   verified to pass with `livekit` blocked from importing.
 - Under git since 2026-12-05 (`main`, repo-local `user.name`/`user.email`).

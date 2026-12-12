@@ -1,0 +1,30 @@
+# Render blueprint for the public demo.
+#
+# Free web services on Render have no persistent disk and spin down after about 15 minutes
+# of inactivity (roughly a minute to wake). Neither is fatal here: RiskService reseeds the
+# register from the committed CSVs when the database is empty, so a restart gives a clean
+# demo rather than an empty one. Risks captured by voice since the last restart are lost,
+# which is the trade for £0. Move to a paid instance with a disk if that starts to matter.
+services:
+  - type: web
+    name: risk-capture-voice-agent
+    runtime: python
+    plan: free
+    region: frankfurt            # closest to the UK on the free plan
+    buildCommand: pip install -r requirements.txt
+    # One worker on purpose: sessions and the demo counters live in memory (see app/demo.py).
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /api/health
+    envVars:
+      # Set in the Render dashboard, never committed.
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: DEMO_ACCESS_CODE
+        sync: false
+      # Caps are what actually protect the bill. Tune once you have seen real usage.
+      - key: DEMO_DAILY_TURNS
+        value: "60"
+      - key: DEMO_SESSION_TURNS
+        value: "12"
+      - key: PYTHON_VERSION
+        value: "3.12.9"
