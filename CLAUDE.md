@@ -58,6 +58,9 @@ Providers are chosen automatically from the keys in `.env`. Override them with `
 - Add or update tests in `tests/` with every change. Tests freeze "now" at 2026-11-08 and use the
   committed seed CSVs. LLM and speech calls are faked, and SDK request shapes are checked against a mock
   HTTP transport.
+- `tests/` must stay offline and free: no API keys, no network, no live model. Anything that needs a real
+  model belongs in `evals/`, which is run by hand. `tests/test_evals.py` covers the eval harness itself
+  (fixture validity, the assertion engine, the style checks) without running a single conversation.
 
 ## Status (as of 2026-12-05)
 
@@ -103,8 +106,11 @@ Providers are chosen automatically from the keys in `.env`. Override them with `
 0. **Paste an API key into `.env` and restart uvicorn.** Everything below waits on this. `OPENAI_API_KEY`
    alone gives the full voice loop (OpenAI STT + LLM + TTS); `ANTHROPIC_API_KEY` alone gives Claude for the
    LLM but needs `pip install -r requirements-local.txt` for Whisper STT and falls back to the browser voice.
-1. First live calls and prompt tuning. Write 10 to 20 scripted test conversations and run them through
-   `/api/chat`.
+1. First live calls and prompt tuning. **The harness is built** (2026-12-12): 16 scripted conversations
+   in `evals/conversations.json`, driven through `/api/chat` by `evals/run_evals.py`. It has never been
+   run against a live model — only against a stub — so its first real run is also its first test.
+   Loop: run, keep the report, change one thing in `app/prompts.py`, re-run with `--baseline`.
+   See `evals/README.md`.
 2. NEC early warning register: an `early_warnings` table, a `raise_early_warning` tool, deadlines, and
    links to risks.
 3. Embeddings for duplicate search. Compare against the keyword matcher on labelled duplicate pairs and

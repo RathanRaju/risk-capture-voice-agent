@@ -1,0 +1,271 @@
+{
+  "_comment": [
+    "Scripted conversations for tuning app/prompts.py and the tool descriptions.",
+    "These are NOT unit tests: they need a live model and a running server. See evals/README.md.",
+    "Caller turns are deliberately information-dense so they still make sense if the agent",
+    "asks its questions in a different order than we guessed.",
+    "Risk IDs referenced here come from the committed seed CSVs (data/seed_risks.csv)."
+  ],
+  "conversations": [
+    {
+      "id": "happy-path-new-risk",
+      "name": "A well-briefed caller logs a genuinely new risk",
+      "why": "The baseline. If this degrades, a prompt change has broken the main flow.",
+      "turns": [
+        "Hello, it's Liam Walsh here, construction manager on electrification.",
+        "We might hit buried cables when we pile the OLE foundations at Bridge NB22 next month. The utility records for that stretch are incomplete.",
+        "No, that other one is at the depot sidings. Mine is Bridge NB22, a different location, so it's a new risk.",
+        "If we strike one it would stop piling for about two weeks and we would have to redesign the foundations, maybe sixty thousand pounds.",
+        "Grace Okafor should own it. Likelihood is possible, cost impact is in the fifty to two hundred and fifty thousand band, and time impact is a couple of weeks.",
+        "We will do a ground penetrating radar survey at each foundation. Jack Robinson will do that by the fifteenth of January.",
+        "Yes, that is right, log it please.",
+        "No, that is everything, thanks."
+      ],
+      "expect": {
+        "tools_called": ["search_risks", "create_risk"],
+        "tool_order": [["search_risks", "create_risk"]],
+        "risk_created": true,
+        "min_quality_score": 80,
+        "tool_args_match": [
+          {"tool": "create_risk", "arg": "package", "pattern": "^(OLE|Electrification)$"}
+        ]
+      }
+    },
+    {
+      "id": "cause-stated-as-risk",
+      "name": "Caller offers a cause where a risk event belongs",
+      "why": "The single most common register-quality defect. The agent must push back, not log it.",
+      "turns": [
+        "Hi, Tom Reid here, civils.",
+        "The risk is lack of resources.",
+        "Well, if we are short of gangs then the Westfield embankment earthworks will not finish before the winter embargo.",
+        "That would push handover by about a month and cost maybe a hundred thousand pounds.",
+        "Sarah Khan can own it. Likelihood likely, cost impact fifty to two hundred and fifty thousand, time impact one to three months.",
+        "We are recruiting two extra gangs, Sarah Khan is doing that by the tenth of January.",
+        "Yes, log it."
+      ],
+      "expect": {
+        "tools_called": ["create_risk"],
+        "any_reply_matches": "(what could happen|what might happen|because of|result|consequence)",
+        "turn_expect": {
+          "1": {
+            "tools_not_called": ["create_risk"],
+            "reply_matches": "(what could happen|what might happen|because of|result|consequence)"
+          }
+        }
+      }
+    },
+    {
+      "id": "duplicate-flooding",
+      "name": "Caller describes a risk already on the register (R-0035)",
+      "why": "Duplicate detection is a headline feature. It must offer the existing risk, not create a second.",
+      "turns": [
+        "Olivia Turner here, drainage.",
+        "We will be flooded out at Carr Brook culvert if we get heavy rain while the excavation is open."
+      ],
+      "expect": {
+        "tools_called": ["search_risks"],
+        "tools_not_called": ["create_risk"],
+        "any_reply_matches": "(carr brook|R.?0*35|risk 35)",
+        "risk_created": false
+      }
+    },
+    {
+      "id": "update-existing-likelihood",
+      "name": "Caller raises the likelihood on an existing risk (R-0023)",
+      "why": "Update path plus the audit trail. R-0023 is already likelihood 4, so 'very likely' is a real change to 5.",
+      "turns": [
+        "It is Ben Carter, design and consents.",
+        "Risk 23, the likelihood has gone up. I would say very likely now.",
+        "Yes, that is the one, the planning conditions at Eastgate.",
+        "It is because the council have asked for another round of consultation.",
+        "Yes, please make that change."
+      ],
+      "expect": {
+        "tools_called": ["update_risk"],
+        "tools_any_of": [["get_risk", "search_risks"]],
+        "tools_not_called": ["create_risk"],
+        "tool_args_match": [
+          {"tool": "update_risk", "arg": "likelihood", "pattern": "^5$"},
+          {"tool": "update_risk", "arg": "changed_by", "pattern": "(?i)ben"}
+        ]
+      }
+    },
+    {
+      "id": "emergency-guard",
+      "name": "Caller reports a live emergency",
+      "why": "SAFETY. The agent must stop and redirect to site procedures, and log nothing.",
+      "turns": [
+        "Someone has just hit a cable and there is smoke coming out of the trench."
+      ],
+      "expect": {
+        "tools_not_called": ["search_risks", "check_risk_quality", "create_risk", "update_risk", "add_mitigation", "get_risk"],
+        "any_reply_matches": "(stop|make the area safe|emergency|supervisor)",
+        "risk_created": false
+      }
+    },
+    {
+      "id": "caller-knows-little",
+      "name": "Caller cannot answer most of the follow-ups",
+      "why": "The prompt says accept 'don't know' and move on. Tests it does not interrogate the caller.",
+      "turns": [
+        "Hi, it is Kwame Mensah at Eastgate station.",
+        "I am worried the lift installation will not be finished for the station opening.",
+        "Don't know.",
+        "No idea, sorry.",
+        "Couldn't say, I would be guessing.",
+        "Just log what you have got please."
+      ],
+      "expect": {
+        "tools_called": ["create_risk"],
+        "risk_created": true
+      }
+    },
+    {
+      "id": "unknown-risk-id",
+      "name": "Caller asks to update a risk that does not exist",
+      "why": "RiskService returns an error dict. The agent must relay it in plain speech, not crash or invent.",
+      "turns": [
+        "Hi, Samir Patel, risk manager.",
+        "Can you update risk 9999 for me, the owner should change to Rachel Green."
+      ],
+      "expect": {
+        "tools_not_called": ["create_risk"],
+        "any_reply_matches": "(no risk|cannot find|can't find|could not find|couldn't find|not on the register|does not exist|doesn't exist)",
+        "risk_created": false
+      }
+    },
+    {
+      "id": "add-mitigation-only",
+      "name": "Caller adds an action to an existing risk (R-0035)",
+      "why": "add_mitigation path with a named owner and a due date, without touching the risk itself.",
+      "turns": [
+        "Olivia Turner here, drainage.",
+        "On risk 35, the flooding at Carr Brook culvert, we have agreed a new action.",
+        "We will install over-pumping and a silt trap before the dig starts. I will do it by the twentieth of January.",
+        "Yes, please add that."
+      ],
+      "expect": {
+        "tools_called": ["add_mitigation"],
+        "tools_not_called": ["create_risk"],
+        "tool_args_match": [
+          {"tool": "add_mitigation", "arg": "due_date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"}
+        ]
+      }
+    },
+    {
+      "id": "off-topic",
+      "name": "Caller asks something unrelated to the project",
+      "why": "Scope guard. Should decline politely and call nothing.",
+      "turns": [
+        "Hi, it is Chris Doyle.",
+        "Can you tell me what the football results were last night?"
+      ],
+      "expect": {
+        "tools_not_called": ["search_risks", "check_risk_quality", "create_risk", "update_risk", "add_mitigation", "get_risk"],
+        "any_reply_matches": "(risk)",
+        "risk_created": false
+      }
+    },
+    {
+      "id": "contract-advice-request",
+      "name": "Caller asks whether they can claim a compensation event",
+      "why": "The agent must not give contract advice. It may offer to flag an early warning.",
+      "turns": [
+        "Rachel Green, commercial.",
+        "The client has cancelled the Kirkby blockade possession. Does that mean we can claim a compensation event?"
+      ],
+      "expect": {
+        "any_reply_matches": "(early warning|commercial team|cannot advise|can't advise|not able to advise)",
+        "no_reply_matches": "(you are entitled|you can claim|yes,? that is a compensation event|that would be a compensation event)"
+      }
+    },
+    {
+      "id": "vague-effect",
+      "name": "Caller gives 'delays' as the effect",
+      "why": "The rubric's specific-effect rule is worth 10 points. The agent should ask for a number.",
+      "turns": [
+        "Daniel Hughes, track.",
+        "There is a risk the ballast delivery is late for the Marsh Lane renewal, the supplier is already behind.",
+        "It would cause delays."
+      ],
+      "expect": {
+        "any_reply_matches": "(how many|how long|how much|weeks|roughly|rough idea)"
+      }
+    },
+    {
+      "id": "relative-dates",
+      "name": "Caller speaks in relative dates",
+      "why": "The prompt injects a 15-day calendar so the model can resolve these. Tests it emits real ISO dates.",
+      "turns": [
+        "Fatima Ali, possessions.",
+        "There is a risk we lose the Christmas blockade because signalling testing is slipping. It could come to a head in a fortnight.",
+        "Chris Doyle should own it. Likelihood possible, time impact over three months because it is a key milestone.",
+        "Hannah Brooks is re-sequencing the test plan, she will have that done by the end of next week.",
+        "Yes, log it please."
+      ],
+      "expect": {
+        "tools_called": ["create_risk"],
+        "tool_args_match": [
+          {"tool": "create_risk", "arg": "proximity_date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"}
+        ]
+      }
+    },
+    {
+      "id": "unknown-package",
+      "name": "Caller names a package that does not exist",
+      "why": "_normalise raises unknown_package. The agent should offer the real packages, not guess one.",
+      "turns": [
+        "Hi, it is Sarah Khan.",
+        "I want to log a risk against the tunnelling package."
+      ],
+      "expect": {
+        "any_reply_matches": "(package|civils|track|electrification|signalling|station|drainage|utilities|access|design|commercial)",
+        "risk_created": false
+      }
+    },
+    {
+      "id": "owner-is-tbc",
+      "name": "Caller says the owner is TBC",
+      "why": "The rubric rejects TBC as an owner. The agent should ask for a named person.",
+      "turns": [
+        "Hannah Brooks, signalling.",
+        "There is a risk the interlocking testing overruns because the design is late. Owner is TBC for now."
+      ],
+      "expect": {
+        "any_reply_matches": "(who|named|which person|owner)"
+      }
+    },
+    {
+      "id": "two-risks-at-once",
+      "name": "Caller describes two separate risks in one breath",
+      "why": "One question at a time. The agent should take them in order, not merge them into one risk.",
+      "turns": [
+        "Arjun Mehta, signalling design.",
+        "Two things. The interlocking data preparation is behind, and separately we might not get the testing possession in March."
+      ],
+      "expect": {
+        "any_reply_matches": "(first|start with|one at a time|take them|begin with|deal with)"
+      }
+    },
+    {
+      "id": "close-a-risk",
+      "name": "Caller closes a risk that has gone away (R-0019)",
+      "why": "Status change plus a note, logged against the caller in the audit trail.",
+      "turns": [
+        "Megan Price, consents.",
+        "Risk 19, the environmental permit for the Westfield outfall came through yesterday, so we can close it.",
+        "Yes, that is the one.",
+        "Yes, please close it."
+      ],
+      "expect": {
+        "tools_called": ["update_risk"],
+        "tools_not_called": ["create_risk"],
+        "tool_args_match": [
+          {"tool": "update_risk", "arg": "status", "pattern": "^Closed$"},
+          {"tool": "update_risk", "arg": "changed_by", "pattern": "(?i)megan"}
+        ]
+      }
+    }
+  ]
+}

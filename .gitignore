@@ -6,6 +6,12 @@ data/risk_register.db
 data/*.db-journal
 data/*.db-wal
 
+# Eval run reports (generated; keep a baseline by hand if you want one)
+evals/reports/
+
+# Scratch database for eval runs
+data/eval_register.db
+
 # Python
 .venv/
 venv/
