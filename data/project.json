@@ -3,7 +3,7 @@
   "description": "A fictional programme of track, structures, electrification, signalling and station works on a two-track railway. All data is synthetic.",
   "timezone": "Europe/London",
 
-  "greeting": "Hello, this is the risk capture assistant for the Northbridge Rail Upgrade. I'm an AI assistant, and I'll help you get a risk onto the register properly. Who am I speaking to, and which package are you working on?",
+  "greeting": "Hello, this is the risk capture assistant for the Northbridge Rail Upgrade. I'm an AI assistant, and I'll help you get a risk onto the register properly. Who am I speaking to?",
 
   "packages": [
     {"code": "CIV", "name": "Civils and Structures"},

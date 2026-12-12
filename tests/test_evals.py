@@ -107,6 +107,44 @@ def test_style_flags_unspeakable_replies(reply, expected):
     assert any(expected in w for w in warnings), f"expected a {expected!r} warning, got {warnings}"
 
 
+def test_style_catches_two_questions_wearing_one_question_mark():
+    """The exact opening reply from the first live call, 2026-12-12.
+
+    Two questions, one question mark. The old check counted "?" and scored this clean, which is
+    how 19 scripted conversations could have passed while the agent talked over its own callers.
+    """
+    reply = ("Hi Chris. Which part of Track are you working on, and what's the risk you want to "
+             "put on the register?")
+    assert reply.count("?") == 1, "the whole point: counting question marks cannot see this"
+
+    warnings = run_evals.style_warnings(reply)
+
+    assert any("one at a time" in w for w in warnings), warnings
+
+
+@pytest.mark.parametrize("reply", [
+    "Thanks Liam. Roughly how likely is that, would you say?",
+    "Right. What would happen if the cable were struck?",
+    "Understood. Who owns that action?",
+    "So the cause is poor records and the effect is delay. Have I got that right?",
+    "Is that about 90 thousand pounds?",
+    "And when is that due?",
+])
+def test_style_leaves_an_honest_single_question_alone(reply):
+    """Guard the compound check against false positives: "and"/"or" are ordinary words."""
+    assert run_evals.style_warnings(reply) == [], reply
+
+
+def test_the_greeting_obeys_the_rule_it_teaches():
+    """prompts.py quotes the greeting verbatim as what the caller has already heard.
+
+    So a compound question in the greeting is not just one bad reply: it is the model's first
+    in-context example of how this agent speaks. That is where the live double question came from.
+    """
+    greeting = json.loads((ROOT / "data" / "project.json").read_text())["greeting"]
+    assert run_evals.style_warnings(greeting) == [], greeting
+
+
 # -- the assertion engine --------------------------------------------------------
 
 def test_check_passes_a_conversation_that_meets_expectations():

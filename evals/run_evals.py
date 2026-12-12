@@ -45,6 +45,20 @@ NON_SPEECH = re.compile(r"[^\x00-\x7f£’‘“”—–]")  # emoji etc; keep 
 MAX_WORDS = 60
 MAX_QUESTIONS = 1
 
+# Counting question marks is not enough. The first live call (2026-12-12) opened with "Which part of
+# Track are you working on, and what's the risk you want to put on the register?" -- two questions,
+# one question mark, and this checker scored it clean. So also look inside a single question for a
+# second interrogative clause hanging off an "and" or an "or".
+QUESTION_LEAD = (r"(?:what|which|who|whose|whom|when|where|how|why|is|are|was|were|do|does|did|"
+                 r"can|could|would|will|shall|should|have|has|had)")
+COMPOUND_QUESTION = re.compile(rf"\b{QUESTION_LEAD}\b.+?\b(?:and|or)\s+{QUESTION_LEAD}\b",
+                               re.I | re.S)
+
+
+def questions_in(reply: str) -> list[str]:
+    """The sentences of `reply` that end in a question mark, ignoring a bare stray '?'."""
+    return [q.strip() for q in re.findall(r"[^.!?]*\?", reply) if re.search(r"\w", q)]
+
 
 def style_warnings(reply: str) -> list[str]:
     out = []
@@ -52,8 +66,13 @@ def style_warnings(reply: str) -> list[str]:
         out.append("contains markdown or symbols that would be read aloud")
     if NON_SPEECH.search(reply):
         out.append("contains characters that are not plain speech (emoji?)")
-    if reply.count("?") > MAX_QUESTIONS:
-        out.append(f"asks {reply.count('?')} questions in one reply (prompt says one at a time)")
+    asked = questions_in(reply)
+    if len(asked) > MAX_QUESTIONS:
+        out.append(f"asks {len(asked)} questions in one reply (prompt says one at a time)")
+    compound = [q for q in asked if COMPOUND_QUESTION.search(q)]
+    if compound:
+        out.append(f"joins two questions into one, so it asks for two things at once "
+                   f"(prompt says one at a time): {compound[0]!r}")
     words = len(reply.split())
     if words > MAX_WORDS:
         out.append(f"is {words} words long (aim for under {MAX_WORDS} on a noisy site)")

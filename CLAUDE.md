@@ -135,6 +135,17 @@ alongside a LiveKit key selects `TTS_PROVIDER=livekit` on its own, since you onl
   now drops the parameter and retries once when a 400 names it, which also covers models with no
   reasoning mode at all (gpt-4o rejects it outright). The real escape from the limit is `/v1/responses`,
   which is a rewrite of the OpenAI loop, not a setting — see Next steps.
+- **The greeting is an example, not just a greeting.** `prompts.py` quotes `data/project.json`'s
+  `greeting` verbatim into the system prompt as what the caller has already heard, so whatever it
+  does, the model imitates. It used to ask "Who am I speaking to, and which package are you working
+  on?" and the model duly asked compound questions back, against the prompt's own one-question rule.
+  Fixed 2026-12-12 in all three places: the greeting, call step 1, and the rule itself.
+  `test_the_greeting_obeys_the_rule_it_teaches` runs the greeting through the eval style checker so
+  it cannot drift again.
+- **Style warnings catch meaning, not punctuation.** `run_evals.style_warnings` counted `?` and so
+  scored "Which part of Track are you on, and what is the risk?" as a single question. It now also
+  looks inside one question for a second interrogative clause on an "and" or an "or". Worth
+  remembering when adding any style rule: the model fails these in ways the obvious regex misses.
 - **One clock.** `RiskService.now` / `.today()` is the only source of "now" in the register. `score_risk`
   takes `today` as a required keyword argument rather than reading `date.today()`, so the rubric and the
   service can never disagree about what is overdue (fixed 2026-12-12; before that a mitigation due
@@ -149,8 +160,8 @@ alongside a LiveKit key selects `TTS_PROVIDER=livekit` on its own, since you onl
 
 ## Status (as of 2026-12-12)
 
-- Built in November 2026. **109 tests pass** on Python 3.12 (27 at first commit; the evals harness,
-  LiveKitTTS and the reasoning_effort regression added the rest). The suite needs no keys, no network and no optional dependencies: it is
+- Built in November 2026. **117 tests pass** on Python 3.12 (27 at first commit; the evals harness,
+  LiveKitTTS and the first live call's findings added the rest). The suite needs no keys, no network and no optional dependencies: it is
   verified to pass with `livekit` blocked from importing.
 - Under git since 2026-12-05 (`main`, repo-local `user.name`/`user.email`).
 - **Public on GitHub since 2026-12-12:** https://github.com/RathanRaju/risk-capture-voice-agent
