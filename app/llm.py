@@ -124,7 +124,7 @@ class AnthropicLLM:
 class OpenAILLM:
     name = "openai"
 
-    def __init__(self, model: str = "gpt-5.4-mini", reasoning_effort: str = "low", max_steps: int = 6,
+    def __init__(self, model: str = "gpt-5.4-mini", reasoning_effort: str = "none", max_steps: int = 6,
                  client: Any = None):
         self.model = model
         self.reasoning_effort = reasoning_effort
@@ -141,6 +141,28 @@ class OpenAILLM:
             self._client = openai.OpenAI()  # reads OPENAI_API_KEY
         return self._client
 
+    def _create(self, kwargs: dict):
+        """Send one chat-completions request, dropping reasoning_effort if the model refuses it.
+
+        Reasoning models reject the parameter when function tools are present too ("Function tools
+        with reasoning_effort are not supported for gpt-5.4-mini in /v1/chat/completions"), and
+        models with no reasoning mode reject it outright. Both are 400s that name the parameter and
+        both are cured by leaving it off, so drop it and carry on rather than losing the caller's
+        turn. Cleared on the instance as well, so it costs one wasted round trip per process and
+        not one per turn. This is why the default effort is "none": the common path never pays it.
+        """
+        import openai
+        try:
+            return self.client.chat.completions.create(**kwargs)
+        except openai.BadRequestError as e:
+            if "reasoning_effort" not in kwargs or "reasoning_effort" not in str(e):
+                raise
+            log.warning("%s rejected reasoning_effort=%r alongside function tools; retrying "
+                        "without it. %s", self.model, kwargs["reasoning_effort"], e)
+            self.reasoning_effort = ""
+            kwargs.pop("reasoning_effort")
+            return self.client.chat.completions.create(**kwargs)
+
     def run_turn(self, history: list, system: str, user_text: str, run_tool: ToolRunner) -> TurnResult:
         working = list(history) + [{"role": "user", "content": user_text}]
         result = TurnResult(reply="")
@@ -151,7 +173,7 @@ class OpenAILLM:
             if self.reasoning_effort:
                 kwargs["reasoning_effort"] = self.reasoning_effort
             t0 = time.perf_counter()
-            resp = self.client.chat.completions.create(**kwargs)
+            resp = self._create(kwargs)
             result.llm_ms += int((time.perf_counter() - t0) * 1000)
             msg = resp.choices[0].message
             calls = [tc for tc in (msg.tool_calls or []) if getattr(tc, "type", "function") == "function"]

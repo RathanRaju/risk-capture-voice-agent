@@ -88,7 +88,7 @@ def load_settings() -> Settings:
         anthropic_model=_env("ANTHROPIC_MODEL", "claude-haiku-5-5"),
         anthropic_effort=_env("ANTHROPIC_EFFORT", "low"),
         openai_llm_model=_env("OPENAI_LLM_MODEL", "gpt-5.4-mini"),
-        openai_reasoning_effort=_env("OPENAI_REASONING_EFFORT", "low"),
+        openai_reasoning_effort=_env("OPENAI_REASONING_EFFORT", "none"),
         openai_stt_model=_env("OPENAI_STT_MODEL", "gpt-4o-mini-transcribe"),
         local_whisper_model=_env("LOCAL_WHISPER_MODEL", "base.en"),
         openai_tts_model=_env("OPENAI_TTS_MODEL", "gpt-4o-mini-tts"),

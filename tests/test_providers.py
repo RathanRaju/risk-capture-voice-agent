@@ -98,10 +98,52 @@ def test_openai_tool_loop():
     assert result.reply == "That one's already on the register as R 46."
     first, second = seen[0]["body"], seen[1]["body"]
     assert first["messages"][0] == {"role": "system", "content": "SYSTEM"}
-    assert first["reasoning_effort"] == "low"
+    assert first["reasoning_effort"] == "none"  # tools + any other effort is a 400
     assert first["tools"][0]["function"]["name"] == "search_risks"
     assert second["messages"][-1]["role"] == "tool" and second["messages"][-1]["tool_call_id"] == "call_1"
     assert history[-1] == {"role": "assistant", "content": "That one's already on the register as R 46."}
+
+
+def test_openai_drops_reasoning_effort_when_the_model_rejects_it():
+    """The live 400 from the first real call: reasoning models refuse the parameter with tools.
+
+    Verbatim from the Render log on 2026-12-12. We retry once without it rather than losing the
+    caller's turn, and remember, so only the first turn in a process pays for the round trip.
+    """
+    refusal = {"error": {"message": "Function tools with reasoning_effort are not supported for "
+                                    "gpt-5.4-mini in /v1/chat/completions. To use function tools, "
+                                    "use /v1/responses or set reasoning_effort to 'none'.",
+                         "type": "invalid_request_error", "param": None, "code": None}}
+    reply = {"id": "c1", "object": "chat.completion", "created": 1, "model": "gpt-5.4-mini",
+             "choices": [{"index": 0, "finish_reason": "stop",
+                          "message": {"role": "assistant", "content": "Who am I speaking to?"}}]}
+    seen, http = recorder([(400, refusal), (200, reply)])
+    llm = OpenAILLM(reasoning_effort="low",
+                    client=openai.OpenAI(api_key="k", http_client=http, max_retries=0))
+    history = []
+
+    result = llm.run_turn(history, "SYSTEM", "This is Chris Doyle", fake_tool)
+
+    assert result.reply == "Who am I speaking to?"
+    assert len(seen) == 2
+    assert seen[0]["body"]["reasoning_effort"] == "low"
+    assert "reasoning_effort" not in seen[1]["body"]
+    assert seen[1]["body"]["tools"], "the retry must keep the tools, they are the point"
+    assert llm.reasoning_effort == ""  # remembered, so the next turn costs nothing
+    assert history[-1] == {"role": "assistant", "content": "Who am I speaking to?"}
+
+
+def test_openai_reraises_a_bad_request_that_is_not_about_reasoning_effort():
+    bad = {"error": {"message": "Invalid value for 'model'", "type": "invalid_request_error"}}
+    seen, http = recorder([(400, bad)])
+    llm = OpenAILLM(client=openai.OpenAI(api_key="k", http_client=http, max_retries=0))
+    try:
+        llm.run_turn([], "SYSTEM", "hello", fake_tool)
+    except openai.BadRequestError:
+        pass
+    else:
+        raise AssertionError("an unrelated 400 must not be swallowed")
+    assert len(seen) == 1, "no retry for an error we do not understand"
 
 
 def test_openai_speech_round_trip():

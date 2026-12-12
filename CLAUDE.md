@@ -128,6 +128,13 @@ alongside a LiveKit key selects `TTS_PROVIDER=livekit` on its own, since you onl
 - The agent must not give contract or legal advice. It only flags possible NEC early warnings. The
   emergency guard in the prompt (stop and follow site procedures) stays.
 - Every change to a risk goes through `_history()` so the audit trail stays complete.
+- **`OPENAI_REASONING_EFFORT` must stay `none`.** This agent sends function tools on every single
+  request, and `/v1/chat/completions` rejects tools alongside any other effort: *"Function tools with
+  reasoning_effort are not supported for gpt-5.4-mini"*. Found on the first live call (2026-12-12),
+  not by any test, because the tests had only ever asserted the request *shape*. `OpenAILLM._create`
+  now drops the parameter and retries once when a 400 names it, which also covers models with no
+  reasoning mode at all (gpt-4o rejects it outright). The real escape from the limit is `/v1/responses`,
+  which is a rewrite of the OpenAI loop, not a setting — see Next steps.
 - **One clock.** `RiskService.now` / `.today()` is the only source of "now" in the register. `score_risk`
   takes `today` as a required keyword argument rather than reading `date.today()`, so the rubric and the
   service can never disagree about what is overdue (fixed 2026-12-12; before that a mitigation due
@@ -142,15 +149,20 @@ alongside a LiveKit key selects `TTS_PROVIDER=livekit` on its own, since you onl
 
 ## Status (as of 2026-12-12)
 
-- Built in November 2026. **107 tests pass** on Python 3.12 (27 at first commit; the evals harness and
-  LiveKitTTS added the rest). The suite needs no keys, no network and no optional dependencies: it is
+- Built in November 2026. **109 tests pass** on Python 3.12 (27 at first commit; the evals harness,
+  LiveKitTTS and the reasoning_effort regression added the rest). The suite needs no keys, no network and no optional dependencies: it is
   verified to pass with `livekit` blocked from importing.
 - Under git since 2026-12-05 (`main`, repo-local `user.name`/`user.email`).
 - **Public on GitHub since 2026-12-12:** https://github.com/RathanRaju/risk-capture-voice-agent
   Before any push, check nothing sensitive is staged: `.env` and `data/risk_register.db` are gitignored and
   have never been committed. The repo is public, so treat every commit as published — and keep to the
   synthetic-data rule above, which now matters for real.
-- **Not yet run with live API keys or a real microphone.** `.env` exists but has no keys, so the health
+- **Deployed and spoken to for the first time on 2026-12-12**, at
+  https://risk-capture-voice-agent.onrender.com. STT, TTS and the register all worked on the first
+  real call; the LLM step did not, because of the `reasoning_effort` limit above. Two graceful
+  degradations fired in production unprompted and held: a TTS 429 (no credits) still returned a 200,
+  and the LLM 400 produced the spoken fallback instead of a broken call.
+- **Still not run with a real microphone**, and `.env` exists but has no keys, so the health
   endpoint reports `LLM_PROVIDER is openai but OPENAI_API_KEY is not set`. First job: paste a key, make
   real calls, then tune `app/prompts.py` and the tool descriptions based on what the model actually does.
   Two pieces of this repo have therefore never run for real: the eval harness (only ever run against a
