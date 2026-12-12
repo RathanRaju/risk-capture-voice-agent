@@ -142,7 +142,7 @@ class RiskService:
 
     def _evaluate(self, d: dict) -> dict:
         score = self.p.risk_score(d.get("likelihood"), d.get("cost_impact"), d.get("time_impact"))
-        quality = score_risk(d, self.p)
+        quality = score_risk(d, self.p, today=self.today())
         prox = d.get("proximity_date")
         days_to = (date.fromisoformat(prox) - self.today()).days if prox else None
         big_impact = max(d.get("cost_impact") or 0, d.get("time_impact") or 0) >= 3

@@ -75,6 +75,11 @@ alongside a LiveKit key selects `TTS_PROVIDER=livekit` on its own, since you onl
 - The agent must not give contract or legal advice. It only flags possible NEC early warnings. The
   emergency guard in the prompt (stop and follow site procedures) stays.
 - Every change to a risk goes through `_history()` so the audit trail stays complete.
+- **One clock.** `RiskService.now` / `.today()` is the only source of "now" in the register. `score_risk`
+  takes `today` as a required keyword argument rather than reading `date.today()`, so the rubric and the
+  service can never disagree about what is overdue (fixed 2026-12-12; before that a mitigation due
+  2026-12-01 was flagged past due while the service still saw it 23 days out). Anything new that needs
+  today's date takes it as an argument too.
 - Add or update tests in `tests/` with every change. Tests freeze "now" at 2026-11-08 and use the
   committed seed CSVs. LLM and speech calls are faked, and SDK request shapes are checked against a mock
   HTTP transport.
@@ -84,7 +89,7 @@ alongside a LiveKit key selects `TTS_PROVIDER=livekit` on its own, since you onl
 
 ## Status (as of 2026-12-12)
 
-- Built in November 2026. **74 tests pass** on Python 3.12 (27 at first commit; the evals harness and
+- Built in November 2026. **77 tests pass** on Python 3.12 (27 at first commit; the evals harness and
   LiveKitTTS added the rest). The suite needs no keys, no network and no optional dependencies: it is
   verified to pass with `livekit` blocked from importing.
 - Under git since 2026-12-05 (`main`, repo-local `user.name`/`user.email`).
@@ -115,8 +120,6 @@ alongside a LiveKit key selects `TTS_PROVIDER=livekit` on its own, since you onl
 
 ## Known gaps and small to-dos
 
-- `quality.py` uses `date.today()` for the past-due warning, while the service uses its own clock
-  (`RiskService.now`). Pass the service date into `score_risk` for consistency.
 - Editing `.env` does not restart the server: `uvicorn --reload` watches `.py` files only. After pasting a
   key, restart uvicorn (or touch `app/main.py`) before the new provider is picked up.
 - Watch for more lazy-property-vs-`getattr` traps like the `/api/health` one fixed on 2026-12-05: reporting

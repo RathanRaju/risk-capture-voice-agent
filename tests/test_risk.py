@@ -1,6 +1,6 @@
 """Quality rubric and risk register tests. 'Now' is frozen at Sunday 8 Nov 2026, 12:00 London."""
 
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -13,6 +13,7 @@ from app.tools import ToolExecutor
 
 ROOT = Path(__file__).resolve().parents[1]
 NOW = datetime(2026, 11, 8, 12, 0, tzinfo=ZoneInfo("Europe/London"))
+TODAY = NOW.date()
 PROJECT = Project.load(ROOT / "data" / "project.json")
 
 GOOD = dict(
@@ -40,12 +41,13 @@ def empty(tmp_path):
 # -- rubric ---------------------------------------------------------------------
 
 def test_good_risk_scores_full_marks():
-    q = score_risk(GOOD | {"package": "STN", "category": "Utilities", "owner": "Emma Clarke"}, PROJECT)
+    q = score_risk(GOOD | {"package": "STN", "category": "Utilities", "owner": "Emma Clarke"},
+                   PROJECT, today=TODAY)
     assert q["quality_score"] == 100 and q["quality_grade"] == "Good" and not q["missing"]
 
 
 def test_poor_risk_lists_follow_up_questions():
-    q = score_risk({"event": "Lack of resources", "effect": "Delays", "owner": "TBC"}, PROJECT)
+    q = score_risk({"event": "Lack of resources", "effect": "Delays", "owner": "TBC"}, PROJECT, today=TODAY)
     assert q["quality_grade"] == "Poor"
     ids = {c["id"] for c in q["checks"] if not c["passed"]}
     assert {"cause", "event", "effect", "specific_effect", "owner", "assessed", "proximity", "mitigation"} <= ids
@@ -55,13 +57,52 @@ def test_poor_risk_lists_follow_up_questions():
 
 def test_partial_mitigation_gets_partial_points():
     q = score_risk(GOOD | {"mitigations": [{"action": "Survey the area first", "owner": "", "due_date": None}]},
-                   PROJECT)
+                   PROJECT, today=TODAY)
     mit = next(c for c in q["checks"] if c["id"] == "mitigation")
     assert mit["points"] == 7 and "who will do" in mit["tip"]
 
 
+def test_overdue_warning_uses_the_service_clock_not_the_wall_clock():
+    """The rubric and the register must agree about what is overdue.
+
+    GOOD's mitigation is due 2026-12-01. With "now" frozen at 2026-11-08 that is 23 days away,
+    so there must be no past-due warning -- even when the machine running the tests thinks
+    otherwise. Before the clock was threaded through, this warned from 2026-12-02 onwards and
+    the rubric silently disagreed with RiskService.now.
+    """
+    q = score_risk(GOOD, PROJECT, today=TODAY)
+    assert not any("due date in the past" in w for w in q["warnings"])
+
+    # Same risk, a clock a month later: now it genuinely is overdue.
+    q_later = score_risk(GOOD, PROJECT, today=date(2026, 12, 12))
+    assert any("due date in the past" in w for w in q_later["warnings"])
+
+
+def test_rubric_will_not_silently_fall_back_to_the_wall_clock():
+    """today is keyword-only and required, so the bug cannot come back by omission."""
+    with pytest.raises(TypeError):
+        score_risk(GOOD, PROJECT)
+
+
+def test_service_scores_overdue_mitigations_against_its_own_now(empty):
+    """End to end: a risk saved through the service inherits the frozen clock, not date.today()."""
+    created = empty.create_risk(
+        raised_by="Liam Walsh", package="OLE",
+        event="OLE foundation piling strikes an uncharted signalling cable",
+        cause="Utility records along the cess are incomplete",
+        effect="Piling stops for 2 weeks and foundations are redesigned, about 60 thousand pounds",
+        mitigations=[{"action": "Ground penetrating radar survey at each foundation",
+                      "owner": "Jack Robinson", "due_date": "2026-12-01"}])
+    assert created["ok"], created
+    check = empty.check_risk_quality(
+        event="OLE foundation piling strikes an uncharted signalling cable",
+        mitigations=[{"action": "Ground penetrating radar survey at each foundation",
+                      "owner": "Jack Robinson", "due_date": "2026-12-01"}])
+    assert not any("due date in the past" in w for w in check["warnings"])
+
+
 def test_quantified_fields_count_as_specific():
-    q = score_risk(GOOD | {"effect": "Programme slips", "delay_weeks": 4}, PROJECT)
+    q = score_risk(GOOD | {"effect": "Programme slips", "delay_weeks": 4}, PROJECT, today=TODAY)
     assert next(c for c in q["checks"] if c["id"] == "specific_effect")["passed"]
 
 

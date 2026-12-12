@@ -67,8 +67,14 @@ def _int_1_5(v) -> bool:
         return False
 
 
-def score_risk(draft: dict, project: Project) -> dict:
-    """Score a risk (draft or saved) against the rubric. Returns score, grade, per-rule results and tips."""
+def score_risk(draft: dict, project: Project, *, today: date) -> dict:
+    """Score a risk (draft or saved) against the rubric. Returns score, grade, per-rule results and tips.
+
+    `today` is required rather than defaulting to date.today() on purpose. The register has its own
+    clock (RiskService.now, which the tests freeze), and if the rubric read the wall clock instead the
+    two would disagree about what is overdue: a mitigation due 2026-12-01 was reported as past due by
+    the rubric while the service still saw it as 23 days away. One clock, passed in, no way to forget.
+    """
     d = draft or {}
     mitigations = d.get("mitigations") or []
     checks = []
@@ -120,7 +126,7 @@ def score_risk(draft: dict, project: Project) -> dict:
     if d.get("cause") and d.get("event") and str(d["cause"]).strip().lower() == str(d["event"]).strip().lower():
         warnings.append("Cause and event are the same. Separate why it might happen from what might happen.")
     for m in mitigations:
-        if _valid_date(m.get("due_date")) and date.fromisoformat(str(m["due_date"])) < date.today():
+        if _valid_date(m.get("due_date")) and date.fromisoformat(str(m["due_date"])) < today:
             warnings.append(f"Mitigation '{m.get('action', '')[:40]}' has a due date in the past.")
 
     total = sum(c["points"] for c in checks)
