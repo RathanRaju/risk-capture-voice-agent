@@ -359,3 +359,51 @@ def test_early_warning_export_is_flat_enough_for_power_bi(svc):
 def test_unknown_early_warning_id_is_reported_not_raised(svc):
     assert svc.get_early_warning("EW-0099")["error"] == "not_found"
     assert svc.get_early_warning("not an id")["error"] == "invalid_ew_id"
+
+
+# -- the frozen clock -----------------------------------------------------------
+
+
+def test_freeze_now_is_off_unless_it_is_set(monkeypatch):
+    from app.config import load_settings
+
+    monkeypatch.delenv("FREEZE_NOW", raising=False)
+    assert load_settings().freeze_now is None
+
+
+def test_freeze_now_is_read_as_a_datetime(monkeypatch):
+    from app.config import load_settings
+
+    monkeypatch.setenv("FREEZE_NOW", "2026-11-08T09:30:00")
+    assert load_settings().freeze_now == datetime(2026, 11, 8, 9, 30)
+
+
+def test_a_malformed_freeze_now_raises_rather_than_using_the_real_clock(monkeypatch):
+    """Falling back silently would invalidate the run it was set for and say nothing."""
+    from app.config import load_settings
+
+    monkeypatch.setenv("FREEZE_NOW", "last Tuesday")
+    with pytest.raises(ValueError, match="ISO 8601"):
+        load_settings()
+
+
+def test_freezing_the_clock_freezes_the_date_in_the_system_prompt():
+    """The point of the setting: two runs an hour apart must send the same prompt.
+
+    build_system_prompt takes its date from service.now(), so a frozen clock reaches the model as
+    well as the rubric. Without this the prompt carries the real time and a two-week calendar, and
+    no two eval runs are strictly comparable.
+    """
+    from app.prompts import build_system_prompt
+
+    project = Project.load(ROOT / "data" / "project.json")
+    frozen = datetime(2026, 11, 8, 9, 30, tzinfo=ZoneInfo("Europe/London"))
+    service = RiskService(":memory:", project, now_fn=lambda: frozen)
+
+    first = build_system_prompt(project, service.now())
+    second = build_system_prompt(project, service.now())
+
+    assert first == second
+    assert "Sunday 08 November 2026, 09:30" in first
+    assert "2026-11-08" in first          # the calendar block starts from the frozen day
+

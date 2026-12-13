@@ -168,8 +168,12 @@ alongside a LiveKit key selects `TTS_PROVIDER=livekit` on its own, since you onl
   every pass, which made them fixable; all four were fixed on 2026-12-13 and three passes now score
   18, 18, 19 with 17 of 19 stable. **One source of movement is ours, not the model's:** `prompts.py`
   injects the current time and a two-week calendar, so passes minutes apart get different prompts.
-  Freeze the clock for eval runs, as `tests/` does at 2026-11-08, before chasing a 1-2 conversation
-  difference.
+  `FREEZE_NOW` (2026-12-13) fixes that: one setting, because `agent.py` builds the prompt from
+  `service.now()`, so the one-clock rule carries it to the model as well as the rubric. **It was then
+  measured and it does not help.** Three frozen passes gave 15, 16, 17 with 15 of 19 identical,
+  against 18, 18, 19 and 17 of 19 identical on the live clock - no better determinism, so the clock
+  was never the dominant source of movement. Keep the setting for reproducing a run from another day
+  against an old baseline, which is real, and do not reach for it to make the suite quieter.
 - **A duplicate is the same event, not the same place.** The keyword matcher returns anything with
   shared words, and the prompt used to treat whatever came back as "a close match", then ask twice
   when the answer did not settle it. That burned turn two in three separate conversations. Step 3 now
@@ -183,6 +187,13 @@ alongside a LiveKit key selects `TTS_PROVIDER=livekit` on its own, since you onl
   `risks_created` and `avg_quality_of_created` next to `passed`, every time. Conversely, quality
   below 100 is not automatically bad: once stalled conversations start reaching `create_risk`,
   `caller-knows-little` logs a deliberately thin risk and pulls the average down honestly.
+- **`caller-knows-little` is borderline, not fixed.** It passed three of three on one set of passes
+  and none of three on the next, with no code change between them. The conversation sits exactly on
+  the tension between step 6's read-back ("wait for a clear yes") and the caller saying "just log what
+  you have got": the agent answers "I can do that, but I still need one short read-back from you
+  first". Resolving that tension in the prompt is what broke the whole flow once already (see above),
+  so do it narrowly, scoped to a caller who has already been asked and is declining, and measure the
+  early warning fixtures and `avg_quality_of_created` before believing any gain.
 - **Never make a fixture pass by widening its assertion.** Three fixtures failed on 2026-12-13
   because they were too short to reach the behaviour their own `why` field describes, so they got
   more caller turns with the assertions untouched. When the agent is right and the fixture cannot

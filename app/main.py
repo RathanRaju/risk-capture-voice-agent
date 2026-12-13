@@ -9,6 +9,7 @@ from __future__ import annotations
 import csv
 import io
 import logging
+from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
@@ -32,7 +33,14 @@ MAX_AUDIO_BYTES = 10 * 1024 * 1024
 
 def build_agent(settings: Settings) -> VoiceAgent:
     project = Project.load(settings.project_config)
-    service = RiskService(settings.db_path, project, seed_dir=SEED_DIR)
+    now_fn = None
+    if settings.freeze_now is not None:
+        frozen = settings.freeze_now
+        if frozen.tzinfo is None:
+            frozen = frozen.replace(tzinfo=ZoneInfo(project.c.get("timezone", "Europe/London")))
+        now_fn = lambda: frozen  # noqa: E731 - one clock, so the prompt and the rubric both follow
+        log.warning("FREEZE_NOW is set: the whole app thinks it is %s", frozen.isoformat())
+    service = RiskService(settings.db_path, project, seed_dir=SEED_DIR, now_fn=now_fn)
 
     if settings.llm_provider == "anthropic":
         llm = AnthropicLLM(model=settings.anthropic_model, effort=settings.anthropic_effort)

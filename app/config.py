@@ -10,6 +10,7 @@ Set STT_PROVIDER / LLM_PROVIDER / TTS_PROVIDER to override.
 from __future__ import annotations
 
 import os
+from datetime import datetime
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -21,6 +22,27 @@ load_dotenv(ROOT / ".env")
 
 def _env(name: str, default: str = "") -> str:
     return os.getenv(name, default).strip()
+
+
+def _freeze_now() -> datetime | None:
+    """A fixed "now" for the whole app, or None for the real clock.
+
+    For eval runs, not for production. The system prompt carries today's date, the time and a
+    two-week calendar, so two runs minutes apart send the model genuinely different prompts and
+    their results are not strictly comparable. Freezing it removes that. A naive value is read in
+    the project's timezone by whoever owns the clock (RiskService); everything else follows, because
+    the register has only one source of "now".
+
+    A malformed value raises rather than falling back to the real clock: silently unfreezing would
+    invalidate the run it was set for, and nothing would say so.
+    """
+    raw = _env("FREEZE_NOW").strip()
+    if not raw:
+        return None
+    try:
+        return datetime.fromisoformat(raw)
+    except ValueError:
+        raise ValueError(f"FREEZE_NOW must be an ISO 8601 datetime, got {raw!r}") from None
 
 
 def _temperature() -> float | None:
@@ -52,6 +74,7 @@ class Settings:
     openai_llm_model: str
     openai_reasoning_effort: str
     openai_temperature: float | None
+    freeze_now: datetime | None
 
     openai_stt_model: str
     local_whisper_model: str
@@ -106,6 +129,7 @@ def load_settings() -> Settings:
         openai_llm_model=_env("OPENAI_LLM_MODEL", "gpt-5.4-mini"),
         openai_reasoning_effort=_env("OPENAI_REASONING_EFFORT", "none"),
         openai_temperature=_temperature(),
+        freeze_now=_freeze_now(),
         openai_stt_model=_env("OPENAI_STT_MODEL", "gpt-4o-mini-transcribe"),
         local_whisper_model=_env("LOCAL_WHISPER_MODEL", "base.en"),
         openai_tts_model=_env("OPENAI_TTS_MODEL", "gpt-4o-mini-tts"),
