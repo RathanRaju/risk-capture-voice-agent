@@ -171,7 +171,7 @@ month.
 | **Models** | Claude or OpenAI, both via a native tool-calling loop |
 | **Voice cloning** | Optional LiveKit cloned voice |
 | **Hosting** | Render free tier, deployed from `render.yaml` |
-| **Tests** | 117, offline, no API keys needed |
+| **Tests** | 120, offline, no API keys needed |
 
 <details>
 <summary><b>Project layout</b></summary>
@@ -193,7 +193,7 @@ app/
 data/project.json         Project reference data (fictional)
 data/seed_*.csv           Synthetic registers
 static/index.html         The console you see in the demo
-tests/                    117 tests — no keys, no network
+tests/                    120 tests — no keys, no network
 evals/                    19 scripted conversations for prompt tuning against a live model
 ```
 
@@ -213,6 +213,9 @@ evals/                    19 scripted conversations for prompt tuning against a 
   it asked two questions in one breath, the model copied it. Fixing the greeting fixed the behaviour.
 - **Spend caps, not just a password.** The public demo has per-session and per-day turn limits, because
   an access code printed on a CV is not a secret.
+- **Check the instrument before trusting the reading.** Two of the eval suite's apparent agent failures
+  were the harness itself: a regex blind to typographic apostrophes, and fixtures too short to reach the
+  behaviour they named. A third was the register contaminating its own repeat runs.
 
 </details>
 
@@ -222,13 +225,43 @@ evals/                    19 scripted conversations for prompt tuning against a 
 pytest -q
 ```
 
-117 tests, no API keys, no network, no optional dependencies — the full pipeline is exercised with fake
+120 tests, no API keys, no network, no optional dependencies — the full pipeline is exercised with fake
 speech and model layers, and the SDK request shapes are checked against a mock HTTP transport.
 
 Anything needing a real model lives in `evals/`: 19 scripted conversations covering the happy path,
 duplicate flooding, cause-stated-as-risk, the early warning flows, the contract-advice boundary and the
-emergency guard. They're run by hand against a live model and diffed against a saved baseline, so the
-effect of a prompt change can be measured rather than guessed at.
+emergency guard. They run against a live model and diff against a saved baseline, so the effect of a
+prompt change can be measured rather than guessed at.
+
+<details>
+<summary><b>What the first live eval runs actually found</b></summary>
+
+The first real run scored **11 of 19**, and all eight failures had one cause. A prompt fix the day
+before had told the model to ask for the caller's name and their package as two separate questions, and
+it obeyed so literally that it asked for the package even when the caller had just given it. Burning
+turn one meant the scripted conversations never reached the behaviour under test.
+
+Fixing that took redundant openings from 11/19 to **0/19** and left the score at 11/19 — because
+conversations that now ran further reached a different bug. The prompt told the model to attach "the
+related risk ID" to an early warning at call step 6, but the risk was created at step 8, so the ID
+could not exist yet. On the happy path the agent raised an early warning and then never created the
+risk at all.
+
+Then the harness turned out to be wrong in two more places:
+
+- `/can't find/` never matched the model's "can’t find" — a typographic apostrophe against a straight
+  one. One run had 31 replies containing one. The agent had been right for three runs while the suite
+  scored it wrong.
+- Running the suite three times showed nine conversations changing verdict, and **every one degraded
+  in order** — six `P..`, three `PP.`, none of the scatter that random sampling produces. The passes
+  shared a register, so each one met the risks its predecessor had created.
+
+Sampling is now pinned (`temperature=0`; five identical requests went from three distinct replies to
+one), `--repeat N` reports how often each conversation passes rather than a single verdict, and
+comparing two prompts means a fresh database per pass. Scores have run 11 → 15 of 19, with the risks
+the agent does create scoring 94–100 on the rubric.
+
+</details>
 
 <details>
 <summary><b>Running it yourself</b></summary>
@@ -254,7 +287,8 @@ text in a terminal, with no microphone.
 2. **Microsoft Fabric** — land the register in a Lakehouse and build a Direct Lake report.
 3. **Phone line and streaming** — a real number site teams can ring, with barge-in so you can interrupt
    it mid-sentence.
-4. **Prompt tuning against the eval suite** — measured, one change at a time.
+4. **Prompt tuning against the eval suite** — underway, one change at a time, now that the
+   measurement is trustworthy enough to tell a real improvement from a coin flip.
 
 ---
 
