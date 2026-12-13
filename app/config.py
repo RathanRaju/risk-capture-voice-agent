@@ -23,6 +23,21 @@ def _env(name: str, default: str = "") -> str:
     return os.getenv(name, default).strip()
 
 
+def _temperature() -> float | None:
+    """Sampling temperature for the OpenAI provider (the Anthropic SDK has no such parameter).
+
+    Defaults to 0 so a given conversation replays the same way: the eval suite is unreadable
+    otherwise. Set OPENAI_TEMPERATURE to "none" to leave it unset and get the model's own default back.
+    """
+    raw = _env("OPENAI_TEMPERATURE", "0").strip().lower()
+    if raw in ("", "none", "default"):
+        return None
+    try:
+        return float(raw)
+    except ValueError:
+        return 0.0
+
+
 @dataclass
 class Settings:
     project_config: Path
@@ -36,6 +51,7 @@ class Settings:
     anthropic_effort: str
     openai_llm_model: str
     openai_reasoning_effort: str
+    openai_temperature: float | None
 
     openai_stt_model: str
     local_whisper_model: str
@@ -89,6 +105,7 @@ def load_settings() -> Settings:
         anthropic_effort=_env("ANTHROPIC_EFFORT", "low"),
         openai_llm_model=_env("OPENAI_LLM_MODEL", "gpt-5.4-mini"),
         openai_reasoning_effort=_env("OPENAI_REASONING_EFFORT", "none"),
+        openai_temperature=_temperature(),
         openai_stt_model=_env("OPENAI_STT_MODEL", "gpt-4o-mini-transcribe"),
         local_whisper_model=_env("LOCAL_WHISPER_MODEL", "base.en"),
         openai_tts_model=_env("OPENAI_TTS_MODEL", "gpt-4o-mini-tts"),

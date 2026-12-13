@@ -37,7 +37,9 @@ def build_agent(settings: Settings) -> VoiceAgent:
     if settings.llm_provider == "anthropic":
         llm = AnthropicLLM(model=settings.anthropic_model, effort=settings.anthropic_effort)
     elif settings.llm_provider == "openai":
-        llm = OpenAILLM(model=settings.openai_llm_model, reasoning_effort=settings.openai_reasoning_effort)
+        llm = OpenAILLM(model=settings.openai_llm_model,
+                        reasoning_effort=settings.openai_reasoning_effort,
+                        temperature=settings.openai_temperature)
     else:
         raise ValueError(f"Unknown LLM_PROVIDER '{settings.llm_provider}' (use anthropic or openai)")
 

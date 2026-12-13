@@ -101,3 +101,31 @@ are written to be information-dense and order-tolerant, but an agent that goes b
 will get replies that do not quite fit. When a conversation fails, read the transcript with
 `--verbose` before blaming the prompt: sometimes the fixture is simply the wrong shape, and the
 fixture is the thing to fix.
+
+## Measuring variance, and the trap in it
+
+A single run is an estimate. `--repeat N` runs the suite N times and reports how often each
+conversation passes:
+
+```bash
+python evals/run_evals.py --base-url http://localhost:8010 --repeat 3
+```
+
+**The passes share one register.** Pass 1 creates risks; passes 2 and 3 then meet those risks in
+`search_risks` and are offered them as duplicates. On 2026-12-13 that showed up unmistakably: nine
+conversations changed verdict across three passes and every single one degraded in order (six `P..`,
+three `PP.`), with none of the random `.P.` pattern you would expect from sampling noise.
+
+So `--repeat` measures stability *including* state drift, which is a real thing to know but is not
+what you want when comparing two prompts. For that, give each pass its own register:
+
+```bash
+for i in 1 2 3; do
+  rm -f /tmp/eval_$i.db
+  DB_PATH=/tmp/eval_$i.db .venv/bin/uvicorn app.main:app --port 8010 --log-level warning &
+  sleep 3
+  .venv/bin/python evals/run_evals.py --base-url http://localhost:8010 --out evals/reports/pass_$i.json
+  kill %1
+done
+```
+

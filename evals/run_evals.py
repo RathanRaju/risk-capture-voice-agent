@@ -247,6 +247,12 @@ def main() -> int:
     ap.add_argument("--baseline", type=Path, help="an earlier report to compare this run against")
     ap.add_argument("--verbose", action="store_true", help="print every turn")
     ap.add_argument("--timeout", type=float, default=120.0)
+    ap.add_argument("--repeat", type=int, default=1,
+                    help="run the whole suite N times and report how often each conversation "
+                         "passes. A single run is an estimate, not a verdict. Note the passes "
+                         "share one register, so later passes see risks the earlier ones "
+                         "created; for strictly independent passes, run the suite separately "
+                         "against a fresh DB_PATH each time.")
     args = ap.parse_args()
 
     convos = json.loads(args.fixtures.read_text())["conversations"]
@@ -255,24 +261,31 @@ def main() -> int:
         if not convos:
             sys.exit(f"No conversation matched {args.only}")
 
-    results = []
+    runs: list[list[dict]] = []
     with httpx.Client(base_url=args.base_url, timeout=args.timeout) as client:
         preflight(client)
-        for i, convo in enumerate(convos, 1):
-            print(f"[{i}/{len(convos)}] {convo['id']} ... ", end="", flush=True)
-            res = run_conversation(client, convo)
-            results.append(res)
-            print(("PASS" if res["passed"] else "FAIL") + f"  ({res['wall_ms']} ms)")
-            for f in res["failures"]:
-                print(f"         - {f}")
-            if args.verbose:
-                for t in res["turns"]:
-                    print(f"         caller> {t['caller']}")
-                    print(f"         agent > {t['reply']}")
-                    for c in t["tool_calls"]:
-                        print(f"           tool: {c['name']}({json.dumps(c['input'])[:140]})")
-                    for w in t["style_warnings"]:
-                        print(f"           style: reply {w}")
+        for attempt in range(1, args.repeat + 1):
+            if args.repeat > 1:
+                print(f"\n--- pass {attempt} of {args.repeat} ---")
+            results = []
+            for i, convo in enumerate(convos, 1):
+                print(f"[{i}/{len(convos)}] {convo['id']} ... ", end="", flush=True)
+                res = run_conversation(client, convo)
+                results.append(res)
+                print(("PASS" if res["passed"] else "FAIL") + f"  ({res['wall_ms']} ms)")
+                for f in res["failures"]:
+                    print(f"         - {f}")
+                if args.verbose:
+                    for t in res["turns"]:
+                        print(f"         caller> {t['caller']}")
+                        print(f"         agent > {t['reply']}")
+                        for c in t["tool_calls"]:
+                            print(f"           tool: {c['name']}({json.dumps(c['input'])[:140]})")
+                        for w in t["style_warnings"]:
+                            print(f"           style: reply {w}")
+
+            runs.append(results)
+    results = runs[-1]
 
     passed = sum(r["passed"] for r in results)
     quality = [c["output"]["risk"]["quality_score"]
@@ -297,6 +310,23 @@ def main() -> int:
     print("=" * 62)
     if failed := [r["id"] for r in results if not r["passed"]]:
         print("  failed: " + ", ".join(failed))
+
+    if args.repeat > 1:
+        ids = [c["id"] for c in convos]
+        tally = {cid: sum(1 for r in runs for x in r if x["id"] == cid and x["passed"]) for cid in ids}
+        flaky = sorted(c for c, n in tally.items() if 0 < n < args.repeat)
+        print(f"\n  stability across {args.repeat} passes (one shared register)")
+        for cid in sorted(ids, key=lambda c: (tally[c], c)):
+            n = tally[cid]
+            tag = "stable pass" if n == args.repeat else ("never passed" if n == 0 else "FLAKY")
+            print(f"    {cid:<34}{'P' * n + '.' * (args.repeat - n):<8}{n}/{args.repeat}  {tag}")
+        print(f"    scores per pass     : {', '.join(str(sum(x['passed'] for x in r)) for r in runs)}"
+              f" of {len(convos)}")
+        print(f"    changed verdict     : {len(flaky)} of {len(ids)}"
+              + (" <- read single-run differences smaller than this as noise" if flaky else ""))
+        summary["repeat"] = args.repeat
+        summary["pass_counts"] = tally
+        summary["flaky"] = flaky
 
     if args.baseline and args.baseline.exists():
         base = {r["id"]: r["passed"] for r in json.loads(args.baseline.read_text())["results"]}

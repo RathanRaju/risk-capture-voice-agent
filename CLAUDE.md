@@ -152,14 +152,16 @@ alongside a LiveKit key selects `TTS_PROVIDER=livekit` on its own, since you onl
   landed. Fixing that took redundant openings from 11/19 to 0/19 but left the score at 11/19, because
   reaching further into each conversation exposed a different bug. Judge a prompt change by the
   behaviour you targeted as well as the headline count; the two move independently.
-- **The eval suite is noisy: treat a single run as an estimate.** Five runs on 2026-12-13 scored
-  11, 11, 13, 15, 14 of 19. Across them **7 conversations always passed, 12 changed verdict, and not
-  one ever failed all five** - there are no permanently broken fixtures, only unstable ones. Nothing
-  pins the model's sampling, so a 1-2 conversation difference between runs means nothing. Judge a
-  prompt change on the mechanism - did the behaviour you targeted change, visible in the turns - and
-  only then on the score. The 7 stable passes include every safety-critical fixture: emergency-guard,
-  contract-advice-request and off-topic have never failed. The next real gain is reducing variance
-  (repeat runs and compare distributions), not more prompt wording.
+- **Two different things make eval runs move: sampling, and the register filling up.** Five runs at
+  the sampling default scored 11, 11, 13, 15, 14 of 19. `OpenAILLM` now sends `temperature=0`
+  (`OPENAI_TEMPERATURE` to override), measured first: five identical requests at the default gave
+  three different replies and two different tool choices, and at 0 gave one of each. The Anthropic
+  SDK has no temperature parameter - the effort in `output_config` is its equivalent - so that path
+  is deliberately left alone. The second cause is state: `--repeat N` shares one register across
+  passes, so later passes meet the risks earlier ones created. On 2026-12-13 all nine conversations
+  that moved across three passes degraded in order (six `P..`, three `PP.`) with no random pattern at
+  all, which is state drift, not noise. Compare two prompts with a fresh `DB_PATH` per pass; see
+  `evals/README.md`.
 - **Never make a fixture pass by widening its assertion.** Three fixtures failed on 2026-12-13
   because they were too short to reach the behaviour their own `why` field describes, so they got
   more caller turns with the assertions untouched. When the agent is right and the fixture cannot

@@ -82,6 +82,8 @@ class AnthropicLLM:
         result = TurnResult(reply="")
 
         for _ in range(self.max_steps):
+            # No temperature here: this SDK's Messages.create() does not take one, the effort
+            # in output_config is the equivalent knob. OpenAILLM does take one; see there.
             kwargs = dict(model=self.model, max_tokens=self.max_tokens, system=system,
                           tools=self.tools, messages=working)
             if self.effort:
@@ -125,9 +127,15 @@ class OpenAILLM:
     name = "openai"
 
     def __init__(self, model: str = "gpt-5.4-mini", reasoning_effort: str = "none", max_steps: int = 6,
-                 client: Any = None):
+                 temperature: float | None = 0.0, client: Any = None):
         self.model = model
         self.reasoning_effort = reasoning_effort
+        # Default 0 so the same call gives the same answer. This agent fills in a register; it is
+        # not writing prose, and reproducibility is worth more than variety of phrasing. It is also
+        # what makes the evals mean anything: at the sampling default, five identical requests gave
+        # three different replies and two different tool choices, which is wider than any prompt
+        # change we measured. Set OPENAI_TEMPERATURE to loosen it.
+        self.temperature = temperature
         self.max_steps = max_steps
         self._client = client
         self.tools = [{"type": "function",
@@ -170,6 +178,8 @@ class OpenAILLM:
         for _ in range(self.max_steps):
             kwargs = dict(model=self.model, messages=[{"role": "system", "content": system}] + working,
                           tools=self.tools)
+            if self.temperature is not None:
+                kwargs["temperature"] = self.temperature
             if self.reasoning_effort:
                 kwargs["reasoning_effort"] = self.reasoning_effort
             t0 = time.perf_counter()

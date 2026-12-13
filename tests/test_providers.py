@@ -99,6 +99,7 @@ def test_openai_tool_loop():
     first, second = seen[0]["body"], seen[1]["body"]
     assert first["messages"][0] == {"role": "system", "content": "SYSTEM"}
     assert first["reasoning_effort"] == "none"  # tools + any other effort is a 400
+    assert first["temperature"] == 0  # reproducible by default; see OpenAILLM.temperature
     assert first["tools"][0]["function"]["name"] == "search_risks"
     assert second["messages"][-1]["role"] == "tool" and second["messages"][-1]["tool_call_id"] == "call_1"
     assert history[-1] == {"role": "assistant", "content": "That one's already on the register as R 46."}
@@ -144,6 +145,20 @@ def test_openai_reraises_a_bad_request_that_is_not_about_reasoning_effort():
     else:
         raise AssertionError("an unrelated 400 must not be swallowed")
     assert len(seen) == 1, "no retry for an error we do not understand"
+
+
+def test_openai_temperature_can_be_left_to_the_model():
+    """OPENAI_TEMPERATURE=none omits the parameter rather than sending a value."""
+    reply = {"id": "c1", "object": "chat.completion", "created": 1, "model": "gpt-5.4-mini",
+             "choices": [{"index": 0, "finish_reason": "stop",
+                          "message": {"role": "assistant", "content": "Right."}}]}
+    seen, http = recorder([(200, reply)])
+    llm = OpenAILLM(temperature=None,
+                    client=openai.OpenAI(api_key="k", http_client=http, max_retries=0))
+
+    llm.run_turn([], "SYSTEM", "hello", fake_tool)
+
+    assert "temperature" not in seen[0]["body"]
 
 
 def test_openai_speech_round_trip():
