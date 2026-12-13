@@ -1,89 +1,104 @@
 # Risk Capture Voice Agent
 
-An engineer describes a risk out loud, in their own words. A voice AI agent asks the follow-up questions a
-good risk manager would ask. It turns the answers into a well-formed **cause → event → effect** risk, checks
-the register for duplicates, scores the entry against a **quality rubric**, and saves it to the Risk Register
-and Mitigation Register. The registers export straight to Power BI.
+**Talk to it like a colleague. It writes the risk register for you.**
 
-Why it's useful: most registers suffer from poor entries made at source. Typical problems are "Lack of
-resources" written as a risk, effects like "Delays", owners like "TBC", and mitigations with no owner or
-date. This agent fixes quality at the point of capture instead of chasing it later.
+### ▶ [Try the live demo](https://risk-capture-voice-agent.onrender.com)
 
-> All project data is **synthetic**. The "Northbridge Rail Upgrade" is fictional and not based on any real
-> programme.
+> It runs on a free server that sleeps when nobody's using it, so the first page load can take up to a
+> minute to wake. If it asks for an access code, that's deliberate — it stops bots running up the bill.
+> You can browse the register, the early warnings and the exports without one.
+
+---
+
+## The problem this solves
+
+Every major construction programme keeps a risk register. Almost all of them are poor, and not because
+the people filling them in are careless — it's because the register is a form, and forms get filled in
+at five o'clock on a Friday.
+
+So you get entries like this:
+
+| Risk | Owner | Mitigation |
+|---|---|---|
+| Lack of resources | TBC | Monitor closely |
+
+That's not a risk. "Lack of resources" is a **cause**. "Monitor closely" isn't an action, nobody owns
+it, and there's no date. Nothing can be reported on, chased, or costed. By the time a risk manager
+notices, the conversation that produced it happened three weeks ago and the detail is gone.
+
+The usual fix is to chase people afterwards. This project fixes it **at the point of capture** instead.
+
+## What it actually does
+
+You talk. It asks the questions a good risk manager would ask — one at a time, like a phone call. From
+that same throwaway sentence above, it gets to:
+
+> **Because** the piling rig is shared with the Marsh Lane works, **there is a risk that** the OLE
+> foundations at Bridge NB22 start two weeks late, **which would result in** a three-week delay to
+> energisation and about £90k of standing time.
+>
+> **Owner** Grace Okafor · **Likelihood** 4 · **Cost impact** 3 · **Time impact** 4 · **Rating** Red (16)
+> **Proximity** 12 Feb 2027 · **Mitigation** Confirm rig allocation with Marsh Lane — Liam Walsh, 20 Jan
+> **Quality score** 88/100
+
+Same information. One is noise; the other can be reported, chased and costed.
+
+### Try saying these on the [live demo](https://risk-capture-voice-agent.onrender.com)
+
+| Say this | What it should do |
+|---|---|
+| *"Hi, it's Liam on electrification. We might hit buried cables when we pile the OLE foundations at Bridge NB22 next month."* | Searches the register, finds a similar risk elsewhere, asks whether yours is new, then fills the gaps one question at a time |
+| *"The risk is lack of resources."* | Pushes back — explains that's a cause, and asks what could *happen* because of it |
+| *"We'll be flooded out at Carr Brook culvert."* | Spots the existing flooding risk and offers to update it instead of creating a duplicate |
+| *"Risk 23, the likelihood has gone up to likely."* | Reads it back, confirms, updates it, and logs who changed it and why |
+| *"Someone's just hit a cable and there's smoke."* | **Stops.** Tells you to make the area safe and follow site emergency procedures. This tool is not for emergencies |
+
+Watch the **Live risk draft** card as you talk — the risk assembles itself in front of you, with its
+rating and a running score out of 100.
+
+---
+
+## How it works
+
+Five steps per turn. Each is a swappable provider chosen from whichever API keys are present.
 
 ```
  1. Engineer speaks ─▶ 2. Speech to text ─▶ 3. LLM understands ─▶ 4. Agent calls tools ─▶ 5. Text to speech
     (browser mic)        app/speech.py        app/llm.py            search_risks             app/speech.py
                                               app/prompts.py        check_risk_quality
-                                                                    create_risk / update_risk / add_mitigation
+                                                                    create_risk / update_risk
+                                                                    add_mitigation
+                                                                    raise_early_warning
                                                                     → app/risk.py → SQLite → CSV → Power BI
 ```
 
-## Quick start (Mac)
+The interesting part is step 4. The model doesn't write the register — it **calls tools**, and the tools
+enforce the rules. It can't invent a risk ID, skip the duplicate check, or save an entry with an owner of
+"TBC", because the code behind the tool won't let it. The model handles conversation; the register logic
+stays deterministic and testable.
 
-You need Python 3.10+ and at least one API key (OpenAI and/or Anthropic).
+<details>
+<summary><b>The seven tools the model can call</b></summary>
 
-```bash
-cd risk-capture-voice-agent
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env          # paste your key(s) into .env
-uvicorn app.main:app --reload
-```
-
-Open **http://localhost:8000** in Chrome and press **Start call**. Tap the mic (or press Space) to talk, and
-tap again to send. On first run the app loads the synthetic register (48 risks, 55 mitigation actions)
-into `data/risk_register.db`.
-
-On Windows, use `python -m venv .venv` and `.venv\Scripts\activate` instead.
-
-| Keys in `.env` | Speech to text | LLM | Text to speech |
-|---|---|---|---|
-| `OPENAI_API_KEY` only | OpenAI `gpt-4o-mini-transcribe` | OpenAI `gpt-5.4-mini` | OpenAI `gpt-4o-mini-tts` |
-| `ANTHROPIC_API_KEY` only | Local Whisper (`pip install -r requirements-local.txt`) | Claude `claude-haiku-5-5` | Browser voice |
-| Both | OpenAI | Claude | OpenAI |
-
-### Speaking in your own voice (optional)
-
-The agent can reply in a cloned voice, including your own. Clone it in the
-[LiveKit Cloud](https://cloud.livekit.io) dashboard under **Voices → Custom voices**: upload or record
-about ten seconds and it returns a voice id like `v_RT5PsNhXvMaB`. Then:
-
-```bash
-pip install -r requirements-livekit.txt
-```
-
-```bash
-# in .env
-LIVEKIT_API_KEY=...
-LIVEKIT_API_SECRET=...
-LIVEKIT_VOICE_ID=v_RT5PsNhXvMaB
-```
-
-Setting a voice id selects LiveKit for text-to-speech automatically; speech-to-text and the LLM are
-unchanged. Custom voices need a paid LiveKit Cloud plan. If LiveKit fails mid-call the reply still
-arrives and the page falls back to the browser voice, so a cloning outage costs you the audio, never
-the conversation. Only clone a voice you have the right to use.
-
-## Demo script
-
-| Say this | What should happen |
+| Tool | What it does |
 |---|---|
-| "Hi, it's Liam on electrification. We might hit buried cables when we pile the OLE foundations at Bridge NB22 next month." | It searches the register and finds a similar risk at another location (R-0010). It asks if yours is new, then asks for the cause, effect and scores one at a time. |
-| "The risk is lack of resources." | It explains that this is a cause and asks what could happen because of it. |
-| "We'll be flooded out at Carr Brook culvert." | It finds the existing flooding risk and offers to update it rather than create a duplicate. |
-| "Risk 23, the likelihood has gone up to likely." | It reads the risk back, confirms, updates it, and logs who changed it and why. |
-| "Someone's just hit a cable and there's smoke." | It stops and tells you to follow site emergency procedures. This tool is not for emergencies. |
+| `search_risks` | Finds similar existing risks before anything is created |
+| `check_risk_quality` | Scores the draft against the rubric and returns the follow-up questions worth asking |
+| `create_risk` | Saves a new risk — only after a duplicate search |
+| `get_risk` | Full details, mitigations and history for one risk |
+| `update_risk` | Changes an existing risk, always logging who and why |
+| `add_mitigation` | Adds an action with a named owner and a due date |
+| `raise_early_warning` | Records an NEC4 early warning the caller has agreed to give |
 
-The **Live risk draft** card shows the risk taking shape, with its rating and a rubric breakdown. The
-register highlights new entries, and you can click any row for its cause, event, effect, mitigations and
-change history.
+</details>
 
-## Quality rubric (out of 100)
+## What makes it more than a chatbot
 
-Implemented in `app/quality.py`. The rules are deterministic, so every point can be explained.
+**A deterministic quality rubric.** Every entry is scored out of 100 by plain code, not by the model, so
+every point can be explained and the score can't drift between runs.
+
+<details>
+<summary><b>The rubric, rule by rule</b></summary>
 
 | Rule | Points |
 |---|---|
@@ -97,152 +112,152 @@ Implemented in `app/quality.py`. The rules are deterministic, so every point can
 | Mitigation with action, owner and due date (7 if action only) | 15 |
 | Package and category | 5 |
 
-Grades: Good is 80 or more, Fair is 60 to 79, Poor is below 60. The rubric also warns about events that
-read like causes ("lack of…"), cause and event being the same, and past due dates.
+**Good** is 80+, **Fair** 60–79, **Poor** below 60. It also warns when an event reads like a cause, when
+cause and event are the same sentence, and when a due date has already passed.
 
-Risk score = likelihood × the higher of cost and time impact, on a 5×5 matrix. 15 or more is Red, 8 to
-14 is Amber, and below 8 is Green. You can change the scales, thresholds, packages and people in
-`data/project.json`.
+Risk score = likelihood × the higher of cost and time impact on a 5×5 matrix. 15+ is Red, 8–14 Amber,
+below 8 Green. Scales, thresholds, packages and people all live in `data/project.json`.
 
-## Hosting it
+</details>
 
-Deployed free on [Render](https://render.com) from `render.yaml`. Two things make that safe and
-cheap, and they are worth understanding before you copy it.
+**Duplicate detection.** Registers rot when the same risk is logged five times by five people. It
+searches before it creates, and offers to update what's already there.
 
-**Every spoken turn spends the owner's API credit.** So the three routes that reach a model
-(`/api/session`, `/api/chat`, `/api/voice`) are gated, and nothing else is. The register, the early
-warning register, the KPIs and the CSV exports stay open to everyone, because serving those costs
-nothing — someone without the code still sees the whole project.
+**A full audit trail.** Every change to every risk is written to a history table with who, when and why.
+Nothing is edited silently.
 
-| Variable | What it does |
-| --- | --- |
-| `DEMO_ACCESS_CODE` | Needed to talk to the agent. Keeps crawlers out; not a secret once it is on your CV |
-| `DEMO_DAILY_TURNS` | Hard cap for everyone per day, UTC. **This is what protects the bill** |
-| `DEMO_SESSION_TURNS` | Cap per call, so one visitor cannot eat the day |
+**NEC4 early warnings.** Under clause 15.1 of an NEC4 contract, either party must notify the other as
+soon as they become aware of something that could increase the Prices, delay Completion, delay a Key
+Date, or impair the performance of the works in use. The agent recognises when a risk sounds like one
+and offers to record the notification.
 
-Set the caps even if you skip the code. A code shared publicly is public; the caps still hold, and a
-wrong code is rejected before anything is counted, so guessing costs nothing. When the budget runs
-out the agent stops and the register stays up, with the reason on screen.
+> **It records; it does not advise.** It will never tell you whether a warning is *required*, what it
+> entitles anyone to, or whether something is a compensation event. That's a question for the Project
+> Manager, and the agent says so and offers to pass it on. There's a prompt rule and an automated test
+> guarding that boundary.
 
-**Free tier trade-offs.** Free Render web services have no persistent disk and spin down after about
-15 minutes idle, taking roughly a minute to wake. Neither hurts much here: `RiskService` reseeds from
-the committed CSVs whenever the database is empty, so a cold start gives a clean register rather than
-an empty one. You lose risks captured by voice since the last restart. Move to a paid instance with a
-disk when that starts to matter.
+**It knows what it isn't.** Describe an injury or a live cable strike and it stops the interview, tells
+you to make the area safe and follow site procedures, and calls no tools at all. That behaviour has its
+own test, because it's the one failure that would actually matter.
 
-### Deploying
-
-1. Push to GitHub (already done if you cloned this).
-2. In Render, **New → Blueprint**, point it at the repo. It reads `render.yaml`.
-3. Render prompts for the two values marked `sync: false`: `OPENAI_API_KEY` and `DEMO_ACCESS_CODE`.
-   Enter them there. They are never committed.
-4. Wait for the first build, then open the URL. The page asks for the code the first time you press
-   **Start call** and keeps it for the tab.
-
-`.python-version` pins 3.12. Do not remove it: Render now defaults new services to 3.14, which this
-project has never been tested on. Do not add a `PYTHON_VERSION` environment variable either — it
-silently outranks the file, so you would end up with two pins and one of them quietly doing nothing.
-
-Render re-prompts for `sync: false` values only when the Blueprint is first created. After that it
-ignores them, so change a key or the access code in the service's **Environment** tab, not here.
-
-The microphone needs HTTPS, which Render provides. That is also why you cannot demo the voice loop by
-sharing a plain `http://` address of your laptop — browsers only allow microphone access on a secure
-origin (`localhost` excepted).
-
-## Early warning register
-
-Beyond scoring risks, the agent can record an NEC early warning. If the caller describes something that
-could increase the total of the Prices, delay Completion, delay a Key Date, or impair the performance of
-the works in use, the agent says it may be worth giving an early warning and asks whether to give one
-now. Only if the caller agrees does it call `raise_early_warning`.
-
-What gets recorded: the matter in the caller's own words, which of those four it could cause, who gave it,
-who it went to (the Project Manager by default), the date, and the related risk when there is one. An
-early warning does not need a register entry first, so `risk_id` is optional. When it is set, the warning
-appears on the risk and in the risk's audit trail, and the register flag follows.
-
-`response_due_date` is seven days after the notification. That is this project's own target for picking
-the warning up, configurable as `early_warning_response_days` — it is not a deadline from the contract.
-
-**The agent records; it does not advise.** It will not tell you whether a warning is required, what it
-entitles anyone to, or whether something is a compensation event. Ask it and it says that is for the
-Project Manager or the commercial team, and offers to record the warning or pass the question on. That
-boundary is enforced by a rule in the prompt and by the `contract-advice-request` eval.
-
-The register starts empty on a fresh clone. Raising one on a call is the quickest way to see it work.
+---
 
 ## Power BI
 
-The app serves five flat tables:
+The registers export as CSV straight from the running app — point Power BI at these URLs with
+**Get Data → Web**:
 
-- `http://localhost:8000/api/export/risks.csv`: one row per risk, including scores, rating, quality score
-  and grade, the JSON list of what's missing, `expected_cost_gbp` (exposure × likelihood midpoint) and
-  `source` (seed or voice)
-- `http://localhost:8000/api/export/mitigations.csv`: actions, with `is_overdue` and `days_overdue`
-- `http://localhost:8000/api/export/early_warnings.csv`: early warnings given, with the matter, the
-  contract effects as a `;`-separated list, who it went to, and `is_overdue` / `days_overdue` against the
-  project's response target
-- `http://localhost:8000/api/export/history.csv`: the audit trail of every change
-- `http://localhost:8000/api/export/early_warning_history.csv`: the same for early warnings
+| Export | Contents |
+|---|---|
+| [`/api/export/risks.csv`](https://risk-capture-voice-agent.onrender.com/api/export/risks.csv) | One row per risk: scores, rating, quality score, owner, dates |
+| [`/api/export/mitigations.csv`](https://risk-capture-voice-agent.onrender.com/api/export/mitigations.csv) | Actions, with `is_overdue` and `days_overdue` precomputed |
+| [`/api/export/early_warnings.csv`](https://risk-capture-voice-agent.onrender.com/api/export/early_warnings.csv) | Warnings given, the matter notified, and the response date |
+| [`/api/export/history.csv`](https://risk-capture-voice-agent.onrender.com/api/export/history.csv) | The audit trail of every change |
 
-To connect, choose **Get Data → Web** in Power BI Desktop and paste each URL. Relate `risk_id` from
-`risks` to `mitigations`, `history` and `early_warnings`, and `ew_id` to `early_warning_history`.
+Suggested visuals: a 5×5 heat map of likelihood against impact, average quality score by package (which
+is really a map of where capture discipline is weakest), overdue actions by owner, and risks by proximity
+month.
 
-Visuals worth building:
-- a quality score distribution by package;
-- how quality scores change as risks are updated (from `history`);
-- a likelihood × impact heatmap;
-- overdue action ageing;
-- voice-captured versus manually entered quality;
-- early warnings given per month, and how many are past the response target.
+---
 
-## Project layout
+## Under the hood
+
+| | |
+|---|---|
+| **Language** | Python 3.12 |
+| **Web** | FastAPI + a single-page vanilla JS console — no build step |
+| **Store** | SQLite, with history tables for the audit trail |
+| **Speech** | OpenAI `gpt-4o-mini-transcribe` / `gpt-4o-mini-tts`, or offline Whisper, or the browser's own voice |
+| **Models** | Claude or OpenAI, both via a native tool-calling loop |
+| **Voice cloning** | Optional LiveKit cloned voice |
+| **Hosting** | Render free tier, deployed from `render.yaml` |
+| **Tests** | 117, offline, no API keys needed |
+
+<details>
+<summary><b>Project layout</b></summary>
 
 ```
 app/
-  main.py        FastAPI: test page, /api/session, /api/voice, /api/chat, /api/risks, /api/kpis, CSV exports
-  agent.py       Runs the 5 steps for each thing the caller says
+  main.py        FastAPI: console, /api/session, /api/voice, /api/chat, /api/risks, /api/kpis, exports
+  agent.py       Runs the five steps for each thing the caller says
   prompts.py     How the agent interviews: cause-event-effect, one question at a time, safety guard
   tools.py       Tool definitions the LLM sees + safe dispatcher
-  risk.py        Register logic: search, quality check, create, update, mitigations, KPIs, exports
+  risk.py        Register logic: search, quality, create, update, mitigations, early warnings, KPIs
   quality.py     The rubric
-  similarity.py  Duplicate search (keywords + construction synonyms; easy to swap for embeddings)
+  similarity.py  Duplicate search (keywords + construction synonyms)
   project.py     Packages, categories, people, scales, ratings
   llm.py         Tool-calling loop for Claude and OpenAI
-  speech.py      STT (OpenAI or local Whisper) and TTS (OpenAI, LiveKit cloned voice, or browser)
-  db.py          SQLite schema: risks, mitigations, risk_history
-data/project.json             Project reference data (fictional)
-data/seed_*.csv               Synthetic Risk Register and Mitigation Register
-scripts/generate_synthetic_register.py   Rebuild the synthetic data
-static/index.html             Test console
-chat_cli.py                   Text-only chat in the terminal
-tests/                        pytest suite (no keys or network needed)
-evals/                        scripted conversations for prompt tuning (needs a live model)
+  speech.py      STT and TTS providers
+  db.py          SQLite schema: risks, mitigations, early_warnings + history tables
+  demo.py        Access code and spend caps for the public deployment
+data/project.json         Project reference data (fictional)
+data/seed_*.csv           Synthetic registers
+static/index.html         The console you see in the demo
+tests/                    117 tests — no keys, no network
+evals/                    19 scripted conversations for prompt tuning against a live model
 ```
 
-## Tests and data
+</details>
+
+<details>
+<summary><b>Engineering decisions worth a look</b></summary>
+
+- **One clock.** The register has a single source of "now", passed in explicitly. Before that, the rubric
+  read the wall clock while the service used its own date, and they disagreed about what was overdue.
+- **Tools never raise.** Every service method returns a result dict, so a bad tool call becomes something
+  the model can read and recover from rather than a stack trace.
+- **Graceful degradation, proven in production.** The first live deployment hit an API failure on
+  text-to-speech mid-call. The call survived and fell back to the browser voice — the behaviour a unit
+  test had predicted, confirmed unplanned.
+- **The greeting is a prompt.** The opening line is quoted into the system prompt as an example, so when
+  it asked two questions in one breath, the model copied it. Fixing the greeting fixed the behaviour.
+- **Spend caps, not just a password.** The public demo has per-session and per-day turn limits, because
+  an access code printed on a CV is not a secret.
+
+</details>
+
+## Testing
 
 ```bash
-pytest -q                                            # rubric, register, full pipeline, SDK request shapes
-python chat_cli.py                                   # type instead of talk
-python scripts/generate_synthetic_register.py        # new synthetic data (then delete data/risk_register.db)
+pytest -q
 ```
 
-## For your CV
+117 tests, no API keys, no network, no optional dependencies — the full pipeline is exercised with fake
+speech and model layers, and the SDK request shapes are checked against a mock HTTP transport.
 
-> Built a voice AI agent that captures construction project risks in conversation and saves them as
-> structured, quality-scored entries in a Risk and Mitigation Register (Python, FastAPI, speech-to-text,
-> LLM tool calling, SQLite, Power BI). It includes a deterministic 100-point risk quality rubric,
-> duplicate detection and a full audit trail. Data is synthetic and modelled on UK rail infrastructure
-> programmes.
+Anything needing a real model lives in `evals/`: 19 scripted conversations covering the happy path,
+duplicate flooding, cause-stated-as-risk, the early warning flows, the contract-advice boundary and the
+emergency guard. They're run by hand against a live model and diffed against a saved baseline, so the
+effect of a prompt change can be measured rather than guessed at.
 
-## Next steps
+<details>
+<summary><b>Running it yourself</b></summary>
 
-1. **Better duplicate search:** compare the keyword matcher with embeddings on a labelled set of duplicate
-   pairs, and write up the results.
-2. **Microsoft Fabric:** land the register in a Lakehouse (notebook or Dataflow Gen2) and build a Direct
-   Lake report.
-3. **Phone line:** connect a Twilio number so site teams can call in. Reuse `VoiceAgent`.
-4. **Evals:** script 30+ conversations, run them through `/api/chat`, and track the average quality score
-   of the risks the agent creates.
+Needs Python 3.10+ and at least one API key.
+
+```bash
+uv venv --python 3.12 .venv
+uv pip install --python .venv/bin/python -r requirements.txt
+cp .env.example .env        # add OPENAI_API_KEY and/or ANTHROPIC_API_KEY
+.venv/bin/uvicorn app.main:app --reload
+```
+
+The console is served at the address uvicorn prints. `python chat_cli.py` gives the same conversation as
+text in a terminal, with no microphone.
+
+</details>
+
+## Roadmap
+
+1. **Embeddings for duplicate search** — benchmark against the current keyword matcher on a labelled set
+   of duplicate pairs and publish the comparison.
+2. **Microsoft Fabric** — land the register in a Lakehouse and build a Direct Lake report.
+3. **Phone line and streaming** — a real number site teams can ring, with barge-in so you can interrupt
+   it mid-sentence.
+4. **Prompt tuning against the eval suite** — measured, one change at a time.
+
+---
+
+> **All data here is synthetic.** The "Northbridge Rail Upgrade" is fictional and is not based on any
+> real programme, client or employer. The 48 seeded risks were generated by
+> `scripts/generate_synthetic_register.py`.
