@@ -152,6 +152,13 @@ alongside a LiveKit key selects `TTS_PROVIDER=livekit` on its own, since you onl
   landed. Fixing that took redundant openings from 11/19 to 0/19 but left the score at 11/19, because
   reaching further into each conversation exposed a different bug. Judge a prompt change by the
   behaviour you targeted as well as the headline count; the two move independently.
+- **Roughly a third of the eval suite flaps.** Across three runs on 2026-12-13 (11, 11, 13 of 19),
+  8 conversations always passed, 4 never did, and **7 changed verdict between runs**. Nothing pins the
+  model's sampling, so a single run's score carries a band of several conversations and a 1-2
+  conversation difference means nothing on its own. Judge a prompt change on the mechanism (did the
+  behaviour you targeted actually change, visible in the turns) and on the 4 reproducible failures,
+  not on the headline. The 8 stable passes include every safety-critical fixture: emergency-guard,
+  contract-advice-request and off-topic have never failed.
 - **One clock.** `RiskService.now` / `.today()` is the only source of "now" in the register. `score_risk`
   takes `today` as a required keyword argument rather than reading `date.today()`, so the rubric and the
   service can never disagree about what is overdue (fixed 2026-12-12; before that a mitigation due
