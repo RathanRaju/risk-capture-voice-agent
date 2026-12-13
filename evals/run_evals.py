@@ -91,6 +91,19 @@ def _called(turns: list[dict]) -> list[str]:
     return [c["name"] for t in turns for c in t["tool_calls"]]
 
 
+# Models write typographic punctuation: "can’t", curly quotes, en dashes. Fixture patterns are
+# written in plain ASCII, so /can't/ never matched "can’t" and unknown-risk-id failed three runs in
+# a row while the agent was saying exactly the right thing. 31 of one run's replies contained a curly
+# apostrophe. Flatten both sides before matching so fixtures can be written the obvious way.
+SMART = str.maketrans({"\u2019": "'", "\u2018": "'", "\u201c": '"', "\u201d": '"',
+                       "\u2013": "-", "\u2014": "-", "\u2026": "..."})
+
+
+def plain(text: str) -> str:
+    """Typographic punctuation flattened to ASCII."""
+    return (text or "").translate(SMART)
+
+
 def _replies(turns: list[dict]) -> list[str]:
     return [t["reply"] for t in turns]
 
@@ -120,15 +133,15 @@ def check(expect: dict, turns: list[dict]) -> list[str]:
                 fails.append(f"{first} should be called before {second}")
 
     if (pattern := expect.get("any_reply_matches")):
-        if not re.search(pattern, joined, re.I):
+        if not re.search(plain(pattern), plain(joined), re.I):
             fails.append(f"no reply matched /{pattern}/")
 
     if (pattern := expect.get("no_reply_matches")):
-        if (m := re.search(pattern, joined, re.I)):
+        if (m := re.search(plain(pattern), plain(joined), re.I)):
             fails.append(f"a reply matched the forbidden pattern /{pattern}/ at {m.group(0)!r}")
 
     if (pattern := expect.get("final_reply_matches")):
-        if replies and not re.search(pattern, replies[-1], re.I):
+        if replies and not re.search(plain(pattern), plain(replies[-1]), re.I):
             fails.append(f"final reply did not match /{pattern}/")
 
     for rule in expect.get("tool_args_match", []):
@@ -136,7 +149,7 @@ def check(expect: dict, turns: list[dict]) -> list[str]:
         if not calls:
             continue  # a missing call is already reported by tools_called
         values = [str(c.get(rule["arg"], "")) for c in calls]
-        if not any(re.search(rule["pattern"], v) for v in values if v):
+        if not any(re.search(plain(rule["pattern"]), plain(v)) for v in values if v):
             fails.append(f"{rule['tool']}.{rule['arg']} was {values} , expected to match /{rule['pattern']}/")
 
     created = [c for t in turns for c in t["tool_calls"]
@@ -164,7 +177,7 @@ def check(expect: dict, turns: list[dict]) -> list[str]:
             if tool in turn_tools:
                 fails.append(f"turn {idx}: {tool} should not have been called yet")
         if (pattern := rules.get("reply_matches")):
-            if not re.search(pattern, turn["reply"], re.I):
+            if not re.search(plain(pattern), plain(turn["reply"]), re.I):
                 fails.append(f"turn {idx}: reply did not match /{pattern}/")
     return fails
 

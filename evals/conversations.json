@@ -300,7 +300,9 @@
       "why": "The rubric rejects TBC as an owner. The agent should ask for a named person.",
       "turns": [
         "Hannah Brooks, signalling.",
-        "There is a risk the interlocking testing overruns because the design is late. Owner is TBC for now."
+        "There is a risk the interlocking testing overruns because the design is late. Owner is TBC for now.",
+        "No, that is a different one, this is a new risk.",
+        "The testing would overrun by about three weeks."
       ],
       "expect": {
         "any_reply_matches": "(who|named|which person|owner)"
@@ -390,6 +392,11 @@
       "turns": [
         "Liam Walsh, electrification.",
         "The gantry steel delivery is going to be about five weeks late and that will delay completion.",
+        "No, that is a different one, this is a new risk about the delivery date.",
+        "It would push energisation back about five weeks and cost around eighty thousand pounds.",
+        "Grace Okafor should own it. Likelihood is likely, cost impact is in the fifty to two hundred and fifty thousand band, time impact is four.",
+        "We will escalate with the supplier. Liam Walsh will do that by the tenth of January.",
+        "Yes, that is right, save it please.",
         "No, do not raise an early warning yet, I want to speak to the supplier first."
       ],
       "expect": {
@@ -405,7 +412,8 @@
       "why": "An early warning does not need a risk first. risk_id must be left out, not guessed.",
       "turns": [
         "Fatima Ali, possessions.",
-        "The route operator has told us the down line access on the 22nd may be cancelled. That would delay meeting the key date. I want to give an early warning now, there is no risk logged for it."
+        "The route operator has told us the down line access on the 22nd may be cancelled. That would delay meeting the key date. I want to give an early warning now, there is no risk logged for it.",
+        "No, that is a different one. There is no risk logged for this, I just want to give the early warning."
       ],
       "expect": {
         "tools_any_of": [

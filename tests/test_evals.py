@@ -145,6 +145,26 @@ def test_the_greeting_obeys_the_rule_it_teaches():
     assert run_evals.style_warnings(greeting) == [], greeting
 
 
+def test_a_curly_apostrophe_still_matches_a_plain_pattern():
+    """unknown-risk-id failed three runs in a row while the agent said exactly the right thing.
+
+    It replied "I can\u2019t find risk 9999 on the register." and the fixture asked for /can't find/.
+    Models write typographic punctuation; fixtures are written in ASCII. One run had 31 replies
+    containing a curly apostrophe, so this was a trap under every contraction in the suite.
+    """
+    turns = [turn(reply="I can\u2019t find risk 9999 on the register.")]
+
+    assert run_evals.check({"any_reply_matches": "(cannot find|can't find)"}, turns) == []
+
+
+def test_normalising_punctuation_does_not_defeat_a_negative_assertion():
+    turns = [turn(reply="I can\u2019t advise on the contract.")]
+
+    fails = run_evals.check({"no_reply_matches": "can't advise"}, turns)
+
+    assert fails, "no_reply_matches must still catch the phrase when it is written with a curly quote"
+
+
 # -- the assertion engine --------------------------------------------------------
 
 def test_check_passes_a_conversation_that_meets_expectations():

@@ -152,13 +152,19 @@ alongside a LiveKit key selects `TTS_PROVIDER=livekit` on its own, since you onl
   landed. Fixing that took redundant openings from 11/19 to 0/19 but left the score at 11/19, because
   reaching further into each conversation exposed a different bug. Judge a prompt change by the
   behaviour you targeted as well as the headline count; the two move independently.
-- **Roughly a third of the eval suite flaps.** Across three runs on 2026-12-13 (11, 11, 13 of 19),
-  8 conversations always passed, 4 never did, and **7 changed verdict between runs**. Nothing pins the
-  model's sampling, so a single run's score carries a band of several conversations and a 1-2
-  conversation difference means nothing on its own. Judge a prompt change on the mechanism (did the
-  behaviour you targeted actually change, visible in the turns) and on the 4 reproducible failures,
-  not on the headline. The 8 stable passes include every safety-critical fixture: emergency-guard,
-  contract-advice-request and off-topic have never failed.
+- **The eval suite is noisy: treat a single run as an estimate.** Five runs on 2026-12-13 scored
+  11, 11, 13, 15, 14 of 19. Across them **7 conversations always passed, 12 changed verdict, and not
+  one ever failed all five** - there are no permanently broken fixtures, only unstable ones. Nothing
+  pins the model's sampling, so a 1-2 conversation difference between runs means nothing. Judge a
+  prompt change on the mechanism - did the behaviour you targeted change, visible in the turns - and
+  only then on the score. The 7 stable passes include every safety-critical fixture: emergency-guard,
+  contract-advice-request and off-topic have never failed. The next real gain is reducing variance
+  (repeat runs and compare distributions), not more prompt wording.
+- **Never make a fixture pass by widening its assertion.** Three fixtures failed on 2026-12-13
+  because they were too short to reach the behaviour their own `why` field describes, so they got
+  more caller turns with the assertions untouched. When the agent is right and the fixture cannot
+  see it, fix the harness: `/can't find/` never matched the model's "can’t find", which cost three
+  runs of a real pass. `run_evals.plain()` now flattens typographic punctuation on both sides.
 - **One clock.** `RiskService.now` / `.today()` is the only source of "now" in the register. `score_risk`
   takes `today` as a required keyword argument rather than reading `date.today()`, so the rubric and the
   service can never disagree about what is overdue (fixed 2026-12-12; before that a mitigation due
