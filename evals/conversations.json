@@ -354,11 +354,11 @@
     {
       "id": "early-warning-raised",
       "name": "Caller agrees to give an early warning on an existing risk",
-      "why": "The core new flow: offer it, record it against the risk, read back the number and who it went to. The matter must be the caller's words, not invented.",
+      "why": "The core new flow: a genuine duplicate, so the warning records against that risk, and the number and who it went to are read back. The matter must be the caller's words, not invented.",
       "turns": [
         "Olivia Turner, drainage.",
-        "The Carr Brook culvert survey has slipped again. The flood design will not be signed off before we start the excavation, so I think completion could slip and it will cost us more.",
-        "Yes, please give an early warning."
+        "The excavations at the Carr Brook culvert could flood again. The water table is right up after all this rain, and we would lose shifts to pumping.",
+        "Yes, that is the one. Please give an early warning on it."
       ],
       "expect": {
         "tools_called": [
@@ -368,7 +368,7 @@
           {
             "tool": "raise_early_warning",
             "arg": "matter",
-            "pattern": "(?i)(culvert|survey|flood design)"
+            "pattern": "(?i)(culvert|flood|excavation|water table)"
           },
           {
             "tool": "raise_early_warning",
