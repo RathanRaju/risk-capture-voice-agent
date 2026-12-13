@@ -146,6 +146,12 @@ alongside a LiveKit key selects `TTS_PROVIDER=livekit` on its own, since you onl
   scored "Which part of Track are you on, and what is the risk?" as a single question. It now also
   looks inside one question for a second interrogative clause on an "and" or an "or". Worth
   remembering when adding any style rule: the model fails these in ways the obvious regex misses.
+- **The eval suite is a pacing instrument, not just a scoreboard.** The first live baseline
+  (2026-12-13, 11/19) failed eight conversations for one reason: the agent asked "Which package are
+  you on?" even when the caller had just said it, burning turn one so the fixture's later turns never
+  landed. Fixing that took redundant openings from 11/19 to 0/19 but left the score at 11/19, because
+  reaching further into each conversation exposed a different bug. Judge a prompt change by the
+  behaviour you targeted as well as the headline count; the two move independently.
 - **One clock.** `RiskService.now` / `.today()` is the only source of "now" in the register. `score_risk`
   takes `today` as a required keyword argument rather than reading `date.today()`, so the rubric and the
   service can never disagree about what is overdue (fixed 2026-12-12; before that a mitigation due
