@@ -263,9 +263,23 @@ Both are fixed, and the difference is the whole point of the exercise:
 | Default sampling, fresh register per run | **12 of 19** |
 | `temperature=0`, fresh register per run | **3 of 19** |
 
-Three independent passes now agree on 16 of 19 conversations and score 13–14 of 19, with every risk
-the agent creates scoring 100 on the rubric. That matters more than the score: four conversations now
-fail the *same way every time*, which makes them real bugs to fix rather than coin flips to chase.
+That reproducibility is what made the next round possible. Four conversations had been failing
+*identically* in every pass, so they were real bugs rather than coin flips — and three of them failed
+for one reason: the duplicate check ate the agent's second turn and would not let go, offering a
+possession overrun at Marsh Lane as a match for a late ballast delivery at Marsh Lane. Teaching it to
+tell a shared location from a shared event fixed all three, plus two conversations that were not
+being targeted.
+
+Three independent passes now score **18, 18, 19 of 19**, with 17 of 19 giving the same verdict every
+pass.
+
+Two findings from that round are worth more than the score. The first attempt scored **higher** (16,
+15, 16) and was worse: it had learned to log a risk the moment it heard one, so average quality on
+created entries fell from 100 to 89 — a register filling faster with entries nobody can act on, which
+is the exact failure the rubric exists to catch. And the last remaining failure was a *wrong test*:
+the fixture demanded an early warning be attached to R-0035, "Excavations flood at Carr Brook
+culvert", while its caller described a design sign-off delay. It had only ever passed because the
+matcher was loose enough to conflate them.
 
 </details>
 

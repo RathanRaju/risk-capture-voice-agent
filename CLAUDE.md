@@ -163,9 +163,26 @@ alongside a LiveKit key selects `TTS_PROVIDER=livekit` on its own, since you onl
   all, which is state drift, not noise. Compare two prompts with a fresh `DB_PATH` per pass; see
   `evals/README.md`. With both fixed - `temperature=0` and a fresh register per pass - three
   independent passes agreed on **16 of 19** and scored 13, 14, 13, against 12 of 19 moving at the
-  sampling default. That is the measurement to trust, and it leaves four conversations
+  sampling default. That is the measurement to trust. It left four conversations
   (`caller-knows-little`, `vague-effect`, `owner-is-tbc`, `two-risks-at-once`) failing identically
-  every pass: real bugs now, not noise. Fix those next, one at a time, re-running the three passes.
+  every pass, which made them fixable; all four were fixed on 2026-12-13 and three passes now score
+  18, 18, 19 with 17 of 19 stable. **One source of movement is ours, not the model's:** `prompts.py`
+  injects the current time and a two-week calendar, so passes minutes apart get different prompts.
+  Freeze the clock for eval runs, as `tests/` does at 2026-11-08, before chasing a 1-2 conversation
+  difference.
+- **A duplicate is the same event, not the same place.** The keyword matcher returns anything with
+  shared words, and the prompt used to treat whatever came back as "a close match", then ask twice
+  when the answer did not settle it. That burned turn two in three separate conversations. Step 3 now
+  says most results are not duplicates, only raise one for the same event, say nothing when nothing
+  matches, and ask once. If you ever loosen this, check `early-warning-raised`: that fixture asserts a
+  genuine match against R-0035, and a sloppier matcher used to "pass" it for the wrong reason.
+- **A higher score can be a worse agent.** Telling the model that "just log what you have" is the yes
+  to the read-back read as a general licence: it created risks on turn two having asked nothing.
+  Scores went 14,14,13 -> 16,15,16 while average quality on created risks fell 100 -> 89, because the
+  register was filling with entries nobody can act on. Reverting that one line gave 19,17,18. Read
+  `risks_created` and `avg_quality_of_created` next to `passed`, every time. Conversely, quality
+  below 100 is not automatically bad: once stalled conversations start reaching `create_risk`,
+  `caller-knows-little` logs a deliberately thin risk and pulls the average down honestly.
 - **Never make a fixture pass by widening its assertion.** Three fixtures failed on 2026-12-13
   because they were too short to reach the behaviour their own `why` field describes, so they got
   more caller turns with the assertions untouched. When the agent is right and the fixture cannot
