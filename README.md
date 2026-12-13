@@ -256,10 +256,16 @@ Then the harness turned out to be wrong in two more places:
   in order** — six `P..`, three `PP.`, none of the scatter that random sampling produces. The passes
   shared a register, so each one met the risks its predecessor had created.
 
-Sampling is now pinned (`temperature=0`; five identical requests went from three distinct replies to
-one), `--repeat N` reports how often each conversation passes rather than a single verdict, and
-comparing two prompts means a fresh database per pass. Scores have run 11 → 15 of 19, with the risks
-the agent does create scoring 94–100 on the rubric.
+Both are fixed, and the difference is the whole point of the exercise:
+
+| | conversations whose verdict moved |
+|---|---|
+| Default sampling, fresh register per run | **12 of 19** |
+| `temperature=0`, fresh register per run | **3 of 19** |
+
+Three independent passes now agree on 16 of 19 conversations and score 13–14 of 19, with every risk
+the agent creates scoring 100 on the rubric. That matters more than the score: four conversations now
+fail the *same way every time*, which makes them real bugs to fix rather than coin flips to chase.
 
 </details>
 

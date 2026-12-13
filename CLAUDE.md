@@ -161,7 +161,11 @@ alongside a LiveKit key selects `TTS_PROVIDER=livekit` on its own, since you onl
   passes, so later passes meet the risks earlier ones created. On 2026-12-13 all nine conversations
   that moved across three passes degraded in order (six `P..`, three `PP.`) with no random pattern at
   all, which is state drift, not noise. Compare two prompts with a fresh `DB_PATH` per pass; see
-  `evals/README.md`.
+  `evals/README.md`. With both fixed - `temperature=0` and a fresh register per pass - three
+  independent passes agreed on **16 of 19** and scored 13, 14, 13, against 12 of 19 moving at the
+  sampling default. That is the measurement to trust, and it leaves four conversations
+  (`caller-knows-little`, `vague-effect`, `owner-is-tbc`, `two-risks-at-once`) failing identically
+  every pass: real bugs now, not noise. Fix those next, one at a time, re-running the three passes.
 - **Never make a fixture pass by widening its assertion.** Three fixtures failed on 2026-12-13
   because they were too short to reach the behaviour their own `why` field describes, so they got
   more caller turns with the assertions untouched. When the agent is right and the fixture cannot
