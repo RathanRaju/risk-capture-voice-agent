@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Risk Capture Agent</title>
+<script>
+  // Apply a saved Light/Dark choice before first paint, so the page never flashes the wrong theme.
+  // No saved choice means "follow the system setting". Storage can be blocked, so it's best-effort.
+  try { const t = localStorage.getItem("riskTheme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
 <style>
   :root {
     --bg: #f3f5f7; --panel: #ffffff; --ink: #18212b; --muted: #5d6b79; --line: #dfe5eb;
@@ -11,17 +16,34 @@
     --caller: #eef1f4; --agent: #e6eff6;
     --red: #c62828; --amber: #b7791f; --green: #2e7d32; --red-soft: #fdecea; --amber-soft: #fdf3e1; --green-soft: #e8f4ea;
     --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color-scheme: light;
+  }
+  /* Dark tokens: used when the visitor picks Dark, or when their system is dark and they haven't picked Light. */
+  :root[data-theme="dark"] {
+    --bg: #0f1419; --panel: #171e26; --ink: #e8edf2; --muted: #93a1af; --line: #2a3440;
+    --accent: #5aa3d6; --accent-ink: #0b1218; --accent-soft: #1c2a37; --caller: #1f2731; --agent: #1c2a37;
+    --red: #ef6b63; --amber: #e2a94a; --green: #6cc070; --red-soft: #3a1f1f; --amber-soft: #3a2f1a; --green-soft: #1d3320;
+    color-scheme: dark;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #0f1419; --panel: #171e26; --ink: #e8edf2; --muted: #93a1af; --line: #2a3440;
+    :root:not([data-theme="light"]) {
+      --bg: #0f1419; --panel: #171e26; --ink: #e8edf2; --muted: #93a1af; --line: #2a3440;
       --accent: #5aa3d6; --accent-ink: #0b1218; --accent-soft: #1c2a37; --caller: #1f2731; --agent: #1c2a37;
-      --red: #ef6b63; --amber: #e2a94a; --green: #6cc070; --red-soft: #3a1f1f; --amber-soft: #3a2f1a; --green-soft: #1d3320; }
+      --red: #ef6b63; --amber: #e2a94a; --green: #6cc070; --red-soft: #3a1f1f; --amber-soft: #3a2f1a; --green-soft: #1d3320;
+      color-scheme: dark;
+    }
   }
   * { box-sizing: border-box; }
   body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
-  header { padding: 18px 24px; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 12px; align-items: baseline; justify-content: space-between; background: var(--panel); }
+  button:focus-visible, select:focus-visible, .cell:focus-visible, .toprisk:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  header { padding: 18px 24px; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; background: var(--panel); }
   header h1 { margin: 0; font-size: 20px; letter-spacing: -0.01em; }
   header .sub { color: var(--muted); font-size: 13px; }
+  .head-right { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .theme-switch { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); }
+  .theme-switch button { display: inline-flex; align-items: center; gap: 5px; border: 0; border-radius: 999px; padding: 4px 11px; font-size: 12.5px; background: transparent; color: var(--muted); }
+  .theme-switch button[aria-pressed="true"] { background: var(--panel); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, .15); }
+  .theme-switch svg { width: 14px; height: 14px; }
   .badges { display: flex; gap: 6px; flex-wrap: wrap; }
   .badge { font-size: 12px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--muted); }
   .badge b { color: var(--ink); font-weight: 600; }
@@ -66,8 +88,48 @@
   .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(124px, 1fr)); gap: 8px; }
   @media (max-width: 700px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; min-width: 0; }
-  .kpi .v { font-size: 22px; font-weight: 650; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .kpi .v { font-size: 22px; font-weight: 650; letter-spacing: -0.02em; }
+  .kpi .v .chip { margin-left: 6px; vertical-align: 4px; letter-spacing: 0; }
   .kpi .l { font-size: 11.5px; color: var(--muted); line-height: 1.3; }
+  /* RAG tiles: a stripe plus the rating word in a chip; the number itself stays in the ink colour. */
+  .kpi.rag-Red { box-shadow: inset 4px 0 0 var(--red); } .kpi.rag-Amber { box-shadow: inset 4px 0 0 var(--amber); }
+  .kpi.rag-Green { box-shadow: inset 4px 0 0 var(--green); }
+
+  /* Risk score card */
+  #scoreCard h2 .muted { font-weight: 400; font-size: 12.5px; }
+  .score-grid { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; align-items: start; }
+  @media (max-width: 640px) { .score-grid { grid-template-columns: 1fr; } }
+  .sub-h { font-size: 12px; font-weight: 600; color: var(--muted); margin: 0 0 6px; }
+  .segbar { display: flex; gap: 2px; height: 8px; margin: 0 0 10px; }
+  .segbar span { border-radius: 999px; min-width: 6px; }
+  .seg-Red { background: var(--red); } .seg-Amber { background: var(--amber); } .seg-Green { background: var(--green); }
+  .seg-None { background: var(--line); }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; margin-bottom: 16px; }
+  .legend .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+  .legend .muted { margin-left: 3px; }
+  .toprisks { display: flex; flex-direction: column; gap: 2px; }
+  .toprisk { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; width: 100%;
+             text-align: left; border: 0; border-radius: 8px; padding: 6px 8px; background: transparent; font-size: 13px; }
+  .toprisk:hover { background: var(--bg); }
+  .toprisk .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .toprisk .id { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .matrix-box { display: grid; grid-template-columns: 16px 12px auto; gap: 4px 6px; }
+  .axis-y { grid-row: 1; writing-mode: vertical-rl; transform: rotate(180deg); text-align: center; font-size: 11.5px; color: var(--muted); }
+  .ticks-y { display: grid; grid-auto-rows: 42px; gap: 2px; font-size: 11px; color: var(--muted); align-items: center; text-align: right; }
+  .ticks-x { grid-column: 3; display: grid; grid-template-columns: repeat(5, 42px); gap: 2px; font-size: 11px; color: var(--muted); text-align: center; }
+  .axis-x { grid-column: 3; text-align: center; font-size: 11.5px; color: var(--muted); }
+  .matrix { display: grid; grid-template-columns: repeat(5, 42px); grid-auto-rows: 42px; gap: 2px; }
+  .cell { position: relative; display: flex; align-items: center; justify-content: center; border-radius: 6px;
+          font-size: 15px; font-weight: 650; color: var(--ink); cursor: default; }
+  .cell .sc { position: absolute; top: 2px; left: 5px; font-size: 9.5px; font-weight: 500; color: var(--muted); }
+  .z-Red { background: var(--red-soft); background: color-mix(in srgb, var(--red) 26%, var(--panel)); }
+  .z-Amber { background: var(--amber-soft); background: color-mix(in srgb, var(--amber) 26%, var(--panel)); }
+  .z-Green { background: var(--green-soft); background: color-mix(in srgb, var(--green) 22%, var(--panel)); }
+  .cell.empty { opacity: .5; }
+  .cell:hover { outline: 2px solid var(--ink); outline-offset: -2px; }
+  .zones { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--muted); margin-top: 10px; }
+  .zones .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .readout { font-size: 12.5px; color: var(--muted); margin-top: 6px; min-height: 19px; max-width: 280px; }
 
   .chip { display: inline-block; font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
   .Red { background: var(--red-soft); color: var(--red); } .Amber { background: var(--amber-soft); color: var(--amber); } .Green { background: var(--green-soft); color: var(--green); }
@@ -106,7 +168,15 @@
     <h1 id="title">Risk Capture Voice Agent</h1>
     <div class="sub">Talk through a risk and watch it land on the register, quality-scored. All project data is synthetic.</div>
   </div>
-  <div class="badges" id="badges"></div>
+  <div class="head-right">
+    <div class="badges" id="badges"></div>
+    <div class="theme-switch" role="group" aria-label="Colour theme">
+      <button type="button" id="themeLight" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>Light</button>
+      <button type="button" id="themeDark" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>Dark</button>
+    </div>
+  </div>
 </header>
 <div class="warn" id="warn"></div>
 <div class="warn" id="demoNote" style="display:none"></div>
@@ -146,6 +216,31 @@
       <div class="bar"><div id="draftBar" style="width:0"></div></div>
       <div class="checks" id="draftChecks"></div>
       <ul class="tips" id="draftTips"></ul>
+    </section>
+
+    <section class="card" id="scoreCard">
+      <h2><span>Risk score</span><span class="muted" id="scoreRule"></span></h2>
+      <div class="score-grid">
+        <div>
+          <p class="sub-h">Open risks by rating</p>
+          <div class="segbar" id="segbar" role="img"></div>
+          <div class="legend" id="ragLegend"></div>
+          <p class="sub-h">Highest-scoring open risks</p>
+          <div class="toprisks" id="topRisks"><div class="empty">Loading…</div></div>
+        </div>
+        <div>
+          <p class="sub-h">Risk matrix (open risks)</p>
+          <div class="matrix-box">
+            <div class="axis-y">Likelihood →</div>
+            <div class="ticks-y"><span>5</span><span>4</span><span>3</span><span>2</span><span>1</span></div>
+            <div class="matrix" id="matrix" role="grid" aria-label="Risk matrix: number of open risks by likelihood and impact"></div>
+            <div class="ticks-x"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span></div>
+            <div class="axis-x">Impact (higher of cost and time) →</div>
+          </div>
+          <div class="zones" id="zones"></div>
+          <div class="readout" id="matrixReadout" aria-live="polite">Hover or tab to a square for details.</div>
+        </div>
+      </div>
     </section>
 
     <section class="card">
@@ -383,18 +478,91 @@ function updateDraft(calls) {
 }
 
 // ---- register + KPIs --------------------------------------------------------------
+const RAGS = ["Red", "Amber", "Green"];
+const ragChip = (rating) => rating ? `<span class="chip ${rating}">${rating}</span>` : "";
+
 async function loadKpis() {
   try {
     const k = await api("/api/kpis");
+    // [value, label, RAG rating or null, show the rating word as a chip?]
     const tiles = [
-      [k.open_risks, "Open risks"], [k.red_risks, "Red risks"], [k.avg_quality, "Avg quality /100"],
+      [k.open_risks, "Open risks"],
+      [k.avg_risk_score != null ? k.avg_risk_score.toFixed(1) : "—", "Avg risk score", k.avg_risk_rating, true],
+      [k.max_risk_score ?? "—", "Highest risk score", k.max_risk_rating, true],
+      [k.red_risks, "Red risks", "Red"],
+      [k.avg_quality, "Avg quality /100"],
       [k.pct_good_quality + "%", "Good quality"], [k.overdue_actions, "Overdue actions"],
       [k.early_warnings_open, k.early_warnings_overdue ? `Early warnings (${k.early_warnings_overdue} overdue)` : "Early warnings open"],
       [gbp(k.expected_cost_gbp), "Expected cost exposure"],
     ];
-    $("kpis").innerHTML = tiles.map(([v, l]) => `<div class="kpi"><div class="v">${esc(v)}</div><div class="l">${esc(l)}</div></div>`).join("");
+    $("kpis").innerHTML = tiles.map(([v, l, rag, chip]) =>
+      `<div class="kpi${rag ? " rag-" + rag : ""}"><div class="v">${esc(v)}${chip ? ragChip(rag) : ""}</div><div class="l">${esc(l)}</div></div>`).join("");
+    renderRagSplit(k);
   } catch (e) { /* ignore */ }
 }
+
+function renderRagSplit(k) {
+  const parts = [...RAGS.map(r => [r, k[r.toLowerCase() + "_risks"]]), ["None", k.unscored_risks]].filter(([, n]) => n > 0);
+  const total = parts.reduce((s, [, n]) => s + n, 0) || 1;
+  const name = (r) => r === "None" ? "Unscored" : r;
+  const pct = (n) => Math.round(100 * n / total) + "%";
+  $("segbar").innerHTML = parts.map(([r, n]) =>
+    `<span class="seg-${r}" style="flex:${n}" title="${name(r)}: ${n} (${pct(n)})"></span>`).join("");
+  $("segbar").setAttribute("aria-label", "Open risks by rating: " + parts.map(([r, n]) => `${name(r)} ${n}`).join(", "));
+  $("ragLegend").innerHTML = parts.map(([r, n]) =>
+    `<span><span class="dot seg-${r}"></span>${name(r)} <b>${n}</b><span class="muted">${pct(n)}</span></span>`).join("");
+}
+
+async function loadRiskProfile() {
+  try {
+    const p = await api("/api/risk-profile");
+    const t = p.thresholds;
+    $("scoreRule").textContent = `Likelihood × impact · Red ${t.red}+, Amber ${t.amber}–${t.red - 1}, Green under ${t.amber}`;
+    $("topRisks").innerHTML = p.top_risks.length
+      ? p.top_risks.map(r => `<button type="button" class="toprisk" data-id="${esc(r.risk_id)}" title="Show ${esc(r.risk_id)} in the register">` +
+          `<span class="id">${esc(r.risk_id)}</span><span class="t">${esc(r.title)}</span>` +
+          `<span class="chip ${r.rating}">${r.rating} ${r.risk_score}</span></button>`).join("")
+      : `<div class="empty">No scored open risks yet.</div>`;
+    document.querySelectorAll(".toprisk").forEach(b => b.onclick = () => showInRegister(b.dataset.id));
+    const labels = p.likelihood_labels || {};
+    const describe = (c) => `Likelihood ${c.likelihood} (${labels[c.likelihood] || "?"}) × impact ${c.impact} = ${c.score}, ${c.rating}: ` +
+      (c.count ? `${c.count} open risk${c.count === 1 ? "" : "s"}` : "no open risks");
+    $("matrix").innerHTML = p.cells.map(c =>
+      `<div class="cell z-${c.rating}${c.count ? "" : " empty"}" role="gridcell" tabindex="0" title="${esc(describe(c))}" aria-label="${esc(describe(c))}">` +
+      `<span class="sc">${c.score}</span>${c.count || ""}</div>`).join("");
+    document.querySelectorAll("#matrix .cell").forEach(el => {
+      const show = () => { $("matrixReadout").textContent = el.getAttribute("aria-label"); };
+      el.onmouseenter = show; el.onfocus = show;
+    });
+    $("zones").innerHTML = RAGS.map(r => `<span><span class="sw z-${r}"></span>${r} zone</span>`).join("") +
+      (p.unscored ? `<span>${p.unscored} unscored not shown</span>` : "");
+  } catch (e) { $("topRisks").innerHTML = `<div class="empty">Could not load risk scores: ${esc(e.message)}</div>`; }
+}
+
+// Open a risk in the register from the risk score card, clearing filters that could hide it.
+async function showInRegister(id) {
+  $("pkgFilter").value = ""; $("voiceOnly").checked = false; openRow = id;
+  await loadRegister();
+  document.querySelector(`tr.row[data-id="${id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+// ---- light / dark theme ----------------------------------------------------------
+const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+const currentTheme = () => document.documentElement.dataset.theme || (systemDark.matches ? "dark" : "light");
+function paintThemeSwitch() {
+  const t = currentTheme();
+  $("themeLight").setAttribute("aria-pressed", String(t === "light"));
+  $("themeDark").setAttribute("aria-pressed", String(t === "dark"));
+}
+function setTheme(t) {
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem("riskTheme", t); } catch (e) { /* private mode: the choice lasts this visit */ }
+  paintThemeSwitch();
+}
+$("themeLight").onclick = () => setTheme("light");
+$("themeDark").onclick = () => setTheme("dark");
+systemDark.addEventListener?.("change", paintThemeSwitch);
+paintThemeSwitch();
 
 function detailHtml(r) {
   const mits = (r.mitigations || []).map(m =>
@@ -452,7 +620,7 @@ async function loadEarlyWarnings() {
   } catch (e) { $("earlyWarnings").innerHTML = `<div class="empty">Could not load early warnings: ${esc(e.message)}</div>`; }
 }
 
-function refresh() { loadKpis(); loadRegister(); loadEarlyWarnings(); }
+function refresh() { loadKpis(); loadRiskProfile(); loadRegister(); loadEarlyWarnings(); }
 
 $("callBtn").onclick = () => (sessionId ? endCall() : startCall());
 $("mic").onclick = toggleRecording;

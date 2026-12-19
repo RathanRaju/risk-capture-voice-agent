@@ -116,6 +116,18 @@ def test_exports_and_errors(client):
     assert client.get("/").status_code == 200
 
 
+def test_dashboard_has_risk_scores_and_a_theme_switch(client):
+    page = client.get("/").text
+    assert 'id="scoreCard"' in page and "/api/risk-profile" in page
+    assert 'id="themeLight"' in page and 'id="themeDark"' in page
+    # Both ways into dark mode exist: the visitor's choice and the system setting.
+    assert ':root[data-theme="dark"]' in page and ':root:not([data-theme="light"])' in page
+    profile = client.get("/api/risk-profile").json()
+    assert len(profile["cells"]) == 25 and profile["top_risks"]
+    kpis = client.get("/api/kpis").json()
+    assert kpis["avg_risk_rating"] in ("Red", "Amber", "Green") and kpis["max_risk_rating"] == "Red"
+
+
 def test_health_reports_local_whisper_without_loading_it(tmp_path):
     """/api/health must not touch LocalWhisperSTT.model: it is a lazy property that loads
     (or fails to import) faster-whisper. With no API keys set, STT defaults to 'local', so

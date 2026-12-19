@@ -56,6 +56,12 @@ Same information. One is noise; the other can be reported, chased and costed.
 Watch the **Live risk draft** card as you talk — the risk assembles itself in front of you, with its
 rating and a running score out of 100.
 
+The **Risk score** card shows the register's exposure at a glance: open risks split by Red, Amber and
+Green, the five highest-scoring risks (click one to open it in the register), and a 5×5 likelihood ×
+impact matrix counting the risks in each square. The KPI tiles carry the average and highest risk score
+with their rating. A **Light / Dark** switch sits in the header. It follows your system setting until you
+pick one, and then remembers your choice.
+
 ---
 
 ## How it works
@@ -178,11 +184,11 @@ month.
 
 ```
 app/
-  main.py        FastAPI: console, /api/session, /api/voice, /api/chat, /api/risks, /api/kpis, exports
+  main.py        FastAPI: console, /api/session, /api/voice, /api/chat, /api/risks, /api/kpis, /api/risk-profile, exports
   agent.py       Runs the five steps for each thing the caller says
   prompts.py     How the agent interviews: cause-event-effect, one question at a time, safety guard
   tools.py       Tool definitions the LLM sees + safe dispatcher
-  risk.py        Register logic: search, quality, create, update, mitigations, early warnings, KPIs
+  risk.py        Register logic: search, quality, create, update, mitigations, early warnings, KPIs, risk profile
   quality.py     The rubric
   similarity.py  Duplicate search (keywords + construction synonyms)
   project.py     Packages, categories, people, scales, ratings

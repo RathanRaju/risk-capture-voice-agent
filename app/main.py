@@ -204,6 +204,10 @@ def create_app(agent: VoiceAgent | None = None, settings: Settings | None = None
     def kpis():
         return service.kpis()
 
+    @app.get("/api/risk-profile")
+    def risk_profile():
+        return service.risk_profile()
+
     @app.get("/api/export/{table}.csv")
     def export(table: str):
         allowed = ("risks", "mitigations", "early_warnings", "history", "early_warning_history")

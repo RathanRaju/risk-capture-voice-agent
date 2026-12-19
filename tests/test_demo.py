@@ -123,7 +123,7 @@ def test_costly_routes_need_the_code_and_free_ones_never_do(tmp_path):
                        data={"session_id": "x"}).status_code == 401
 
     # Nothing that costs money to serve is behind the gate.
-    for path in ("/api/health", "/api/risks", "/api/kpis", "/api/early-warnings",
+    for path in ("/api/health", "/api/risks", "/api/kpis", "/api/risk-profile", "/api/early-warnings",
                  "/api/export/risks.csv", "/api/export/early_warnings.csv", "/"):
         assert client.get(path).status_code == 200, path
 

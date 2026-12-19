@@ -719,9 +719,17 @@ class RiskService:
                                    "AND r.status = 'Open'", (today,)).fetchone()[0]
             expected = sum((r["cost_exposure_gbp"] or 0) * self.p.likelihood_midpoints.get(r["likelihood"] or 0, 0)
                            for r in open_rows)
+            # Rated on the unrounded mean, so 14.96 stays Amber instead of rounding into Red.
+            scores = [r["risk_score"] for r in open_rows if r["risk_score"] is not None]
+            avg_score = sum(scores) / len(scores) if scores else None
+            max_score = max(scores) if scores else None
             return {
                 "open_risks": n, **{f"{k.lower()}_risks": v for k, v in ratings.items()},
                 "unscored_risks": n - sum(ratings.values()),
+                "avg_risk_score": round(avg_score, 1) if avg_score is not None else None,
+                "avg_risk_rating": self.p.rating(avg_score),
+                "max_risk_score": max_score,
+                "max_risk_rating": self.p.rating(max_score),
                 "avg_quality": avg_q, "pct_good_quality": round(100 * good / n) if n else 0,
                 "poor_quality_risks": sum(1 for r in open_rows if r["quality_grade"] == "Poor"),
                 "overdue_actions": overdue,
@@ -738,6 +746,38 @@ class RiskService:
             }
         finally:
             conn.close()
+
+    def risk_profile(self, top: int = 5) -> dict:
+        """The dashboard's risk score card: open, scored risks on the 5x5 grid, plus the top scorers.
+
+        Impact is the higher of cost and time impact, which is exactly what the risk score uses, so a
+        risk's cell always agrees with its rating chip in the register. Cell colours come from the
+        project's own thresholds, never hardcoded in the page.
+        """
+        conn = connect(self.db_path)
+        try:
+            rows = conn.execute("SELECT risk_id, title, package, owner, likelihood, cost_impact, time_impact, "
+                                "risk_score, rating, proximity_date FROM risks WHERE status = 'Open'").fetchall()
+        finally:
+            conn.close()
+        scored_rows = sorted((r for r in rows if r["risk_score"] is not None),
+                             key=lambda r: (-r["risk_score"], r["proximity_date"] or "9999", r["risk_id"]))
+        top_risks = [{"risk_id": r["risk_id"], "title": r["title"], "package": r["package"], "owner": r["owner"],
+                      "risk_score": r["risk_score"], "rating": r["rating"]} for r in scored_rows[:top]]
+        counts: dict[tuple[int, int], int] = {}
+        for r in rows:
+            impacts = [int(i) for i in (r["cost_impact"], r["time_impact"]) if i]
+            if not r["likelihood"] or not impacts:
+                continue
+            key = (int(r["likelihood"]), max(impacts))
+            counts[key] = counts.get(key, 0) + 1
+        cells = [{"likelihood": lk, "impact": im, "score": lk * im, "rating": self.p.rating(lk * im),
+                  "count": counts.get((lk, im), 0)}
+                 for lk in range(5, 0, -1) for im in range(1, 6)]
+        labels = {k: v.split(" (")[0] for k, v in self.p.c["scales"]["likelihood"].items()}
+        return {"cells": cells, "scored": sum(counts.values()), "unscored": len(rows) - sum(counts.values()),
+                "thresholds": {"red": self.p.red, "amber": self.p.amber}, "likelihood_labels": labels,
+                "top_risks": top_risks}
 
     def export_rows(self, table: str) -> list[dict]:
         """Flat tables for Power BI: risks, mitigations, early_warnings, history."""

@@ -131,6 +131,53 @@ def test_seed_loads_with_mixed_quality(svc):
     assert k["red_risks"] + k["amber_risks"] + k["green_risks"] + k["unscored_risks"] == k["open_risks"]
 
 
+def test_risk_score_kpis_agree_with_the_register(svc):
+    k = svc.kpis()
+    scores = [r["risk_score"] for r in svc.list_risks() if r["risk_score"] is not None]
+    assert k["avg_risk_score"] == round(sum(scores) / len(scores), 1)
+    assert k["max_risk_score"] == max(scores)
+    assert k["avg_risk_rating"] == PROJECT.rating(sum(scores) / len(scores))
+    assert k["max_risk_rating"] == PROJECT.rating(max(scores)) == "Red"
+
+
+def test_risk_score_kpis_on_an_empty_register(empty):
+    k = empty.kpis()
+    assert k["avg_risk_score"] is None and k["avg_risk_rating"] is None
+    assert k["max_risk_score"] is None and k["max_risk_rating"] is None
+
+
+def test_risk_profile_matrix_matches_each_risks_rating(svc):
+    m = svc.risk_profile()
+    assert len(m["cells"]) == 25
+    assert [c["likelihood"] for c in m["cells"][:5]] == [5] * 5      # highest likelihood on the top row
+    for c in m["cells"]:
+        assert c["score"] == c["likelihood"] * c["impact"]
+        assert c["rating"] == PROJECT.rating(c["score"])
+    # Every scored open risk lands in exactly one cell, and the cell's rating is the risk's rating.
+    open_rows = svc.list_risks()
+    assert m["scored"] + m["unscored"] == len(open_rows)
+    by_cell = {}
+    for r in open_rows:
+        if r["risk_score"] is None:
+            continue
+        impact = max(i for i in (r["cost_impact"], r["time_impact"]) if i)
+        cell = next(c for c in m["cells"] if c["likelihood"] == r["likelihood"] and c["impact"] == impact)
+        assert cell["rating"] == r["rating"]
+        by_cell[(r["likelihood"], impact)] = by_cell.get((r["likelihood"], impact), 0) + 1
+    assert {(c["likelihood"], c["impact"]): c["count"] for c in m["cells"] if c["count"]} == by_cell
+    assert m["likelihood_labels"]["5"] == "Very likely"
+
+
+def test_risk_profile_top_risks_are_the_highest_scores(svc):
+    top = svc.risk_profile(top=5)["top_risks"]
+    scores = sorted((r["risk_score"] for r in svc.list_risks() if r["risk_score"] is not None), reverse=True)
+    assert [t["risk_score"] for t in top] == scores[:5]
+    assert top[0]["rating"] == "Red" and all(t["risk_id"].startswith("R-") for t in top)
+    closed = top[0]["risk_id"]
+    svc.update_risk(closed, changed_by="Samir Patel", status="Closed")
+    assert closed not in [t["risk_id"] for t in svc.risk_profile()["top_risks"]]   # open risks only
+
+
 def test_search_finds_existing_risk_with_site_words(svc):
     # Seed has "Gas main diversion delayed at ..." and "Utility strike during excavation at ..."
     r = svc.search_risks("we might hit a gas pipe when digging", package="Utilities")

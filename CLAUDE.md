@@ -94,6 +94,21 @@ and a register on the dashboard at `/api/early-warnings`.
 - The register starts **empty** on a fresh clone; there is no seed CSV. That keeps the tests able to
   assert exact IDs, and filling it is what the first live call is for.
 
+### Risk score card and Light/Dark theme (added 2026-12-19)
+
+- `RiskService.kpis()` adds `avg_risk_score`/`avg_risk_rating` and `max_risk_score`/`max_risk_rating`.
+  The average is rated on the **unrounded** mean, so 14.96 stays Amber rather than rounding into Red.
+- `RiskService.risk_profile()` → `/api/risk-profile` (open, read-only, not gated): the 5×5 likelihood ×
+  impact grid with counts, plus the top five open risks by score. Impact is the higher of cost and time
+  impact, the same rule as `Project.risk_score`, so a risk's square always agrees with its rating chip.
+  Square colours come from the project's thresholds in `project.json`. Never hardcode 15/8 in the page.
+- RAG colour is status meaning only, and never stands alone: tiles carry the rating word in a chip,
+  squares print their score, and the split bar has a counted legend. Numbers stay in the ink colour.
+- Theme: `:root` holds the light tokens. Dark is applied by `:root[data-theme="dark"]` (the visitor's
+  choice) or by `prefers-color-scheme: dark` on `:root:not([data-theme="light"])` (the system setting).
+  Keep the two dark blocks identical. A tiny script in `<head>` applies the saved choice
+  (`localStorage.riskTheme`) before first paint. Storage failures are swallowed on purpose.
+
 ### LiveKit cloned voices (added 2026-12-12)
 
 `LiveKitTTS` in `app/speech.py` lets the agent speak in a cloned voice. Things that are easy to get
